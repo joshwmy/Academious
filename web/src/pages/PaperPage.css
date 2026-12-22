@@ -1,178 +1,24 @@
-/*
- * The reading surface.
- *
- * Narrow measure, generous leading, and no panel around any of it. A record
- * this long does not need a card to tell a reader where it starts; the width
- * does that, and the width is chosen so a line of abstract lands near 68
- * characters, which is where dense prose stops being tiring to read.
- */
-
-.paper-detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  max-width: var(--content-width-narrow);
+.paper { display: grid; grid-template-columns: minmax(0, 760px) minmax(0, 320px); gap: 32px 80px; align-items: start; }
+.paper__article { display: flex; flex-direction: column; gap: 20px; }
+.paper__article > .text-link { align-self: flex-start; }
+.paper__article h1 { font-size: 44px; line-height: 1.12; }
+.paper__article section > h2 { font-size: 20px; margin-bottom: 14px; }
+.paper__article .integrity h2 { font-size: 21px; margin: 0; }
+.paper__authors { font-size: 17px; color: var(--muted); }
+.paper__buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.paper__buttons .button--second { padding-inline: 18px; }
+.paper__answer { background: var(--lavender); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.paper__article .paper__answer h2 { margin: 0; font-size: 19px !important; }
+.paper__facts { padding-top: 60px; }
+.paper__facts dl > div { border-top: 1px solid var(--line); padding: 12px 0; }
+.paper__facts dt { font-size: 14px; color: var(--muted); }
+.paper__facts dd { margin-top: 2px; line-height: 1.45; overflow-wrap: anywhere; }
+@media (max-width: 1000px) {
+  .paper { grid-template-columns: minmax(0, 1fr); }
+  .paper__facts { padding-top: 0; }
 }
-
-.paper-detail--loading {
-  gap: var(--space-3);
-}
-
-.paper-detail__back {
-  font-size: var(--text-sm);
-}
-
-.paper-detail__back a {
-  text-decoration: none;
-  color: var(--text-secondary);
-}
-
-.paper-detail__back a:hover {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
-.paper-detail__header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-/* The title is the loudest thing on the page and is set in the reading face,
-   so the page opens in the same voice the abstract continues in. */
-.paper-detail__title {
-  font-family: var(--font-serif);
-  font-size: var(--text-3xl);
-  font-weight: var(--weight-normal);
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-tight);
-}
-
-.paper-detail__authors {
-  font-size: var(--text-md);
-  color: var(--text-secondary);
-  line-height: var(--leading-snug);
-}
-
-.paper-detail__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-}
-
-.paper-detail__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
-.paper-detail__section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding-top: var(--space-5);
-  border-top: var(--border-width) solid var(--border);
-}
-
-.paper-detail__abstract {
-  font-family: var(--font-serif);
-  font-size: var(--text-lg);
-  line-height: var(--leading-relaxed);
-  color: var(--text);
-  /* Abstracts read as prose, so they get a measure rather than the full width. */
-  max-width: var(--measure-prose);
-  white-space: pre-wrap;
-}
-
-.paper-detail__topics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.detail-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  margin: 0;
-}
-
-/* Rows rather than a table: hairline separators give a long list of
-   identifiers a rhythm to scan down without drawing a grid around it. */
-.detail-grid__row {
-  display: grid;
-  grid-template-columns: 8rem 1fr;
-  gap: var(--space-3);
-  align-items: baseline;
-  padding: var(--space-2) 0;
-}
-
-.detail-grid__row + .detail-grid__row {
-  border-top: var(--border-width) solid var(--border);
-}
-
-.detail-grid dt {
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-  text-transform: capitalize;
-}
-
-.detail-grid dd {
-  margin: 0;
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-/* Integrity notices. The danger variant is the loudest surface in the product,
-   deliberately: a withdrawn paper must not read like ordinary metadata. */
-.integrity {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border-radius: var(--radius-md);
-  border: var(--border-width) solid;
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 12%);
-}
-
-.integrity--danger {
-  background: var(--danger-surface);
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-.integrity--warning {
-  background: var(--warning-surface);
-  border-color: var(--warning);
-  color: var(--warning);
-}
-
-.integrity__label {
-  font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-wide);
-  font-size: var(--text-xs);
-}
-
-.integrity__description {
-  color: var(--text);
-  max-width: var(--measure-lead);
-}
-
-@media (max-width: 46rem) {
-  .paper-detail__title {
-    font-size: var(--text-2xl);
-  }
-
-  .paper-detail__abstract {
-    font-size: var(--text-md);
-  }
-
-  .detail-grid__row {
-    grid-template-columns: 1fr;
-    gap: var(--space-1);
-  }
+@media (max-width: 760px) {
+  .paper__article { gap: 16px; }
+  .paper__article h1 { font-size: 28px; }
+  .paper__answer { padding: 18px; }
 }

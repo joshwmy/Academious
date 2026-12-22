@@ -13,24 +13,24 @@
  * backpressure into a retry storm - the exact failure the backend controls
  * exist to prevent. Retrying is the user's decision, offered as a button.
  *
- * **No caching layer.** Explicit fetches make account and feed state changes
+ * **No caching layer.** Explicit fetches make account and mix state changes
  * visible and avoid silent background spending of the user's rate-limit budget.
  */
 
 import { ApiError } from "./errors";
 import type {
-  AccountFeedResponse,
   AccountUser,
-  FieldsResponse,
+  FirstMix,
+  LatestMix,
+  Mix,
+  MixListItem,
   PaperDetail,
   PaperListParams,
   PaperPage,
-  PaperSummary,
+  PaperState,
   ProfileDraft,
-  ProfileOptions,
-  ProfileResponse,
-  Refinement,
   RecommendationInteraction,
+  SavedPaper,
   SearchParams,
   SearchResponse,
 } from "./types";
@@ -151,10 +151,6 @@ export function listPapers(
   return request<PaperPage>(buildUrl("/papers", { ...params }), signal);
 }
 
-export function listFields(signal?: AbortSignal): Promise<FieldsResponse> {
-  return request<FieldsResponse>(buildUrl("/fields"), signal);
-}
-
 export function getPaper(id: string, signal?: AbortSignal): Promise<PaperDetail> {
   // Encoded so that a malformed id from a hand-edited URL cannot alter the path.
   return request<PaperDetail>(buildUrl(`/papers/${encodeURIComponent(id)}`), signal);
@@ -168,7 +164,7 @@ export function searchPapers(
 }
 
 /**
- * JSON POST helper for stateless profile previews.
+ * JSON POST helper for requests that can be abandoned part-way.
  */
 async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response;
@@ -196,33 +192,17 @@ async function postJson<T>(path: string, body: unknown, signal?: AbortSignal): P
   }
 }
 
-/** The level vocabulary and per-stage limits, so nothing here is hardcoded. */
-export function getProfileOptions(signal?: AbortSignal): Promise<ProfileOptions> {
-  return request<ProfileOptions>(buildUrl("/profiles/options"), signal);
-}
-
-/** Build a profile from a draft and return the feed it produces. */
-export function previewProfile(
-  draft: ProfileDraft,
-  limit: number,
-  signal?: AbortSignal,
-): Promise<ProfileResponse> {
-  return postJson<ProfileResponse>("/profiles/preview", { draft, limit }, signal);
-}
-
-/** Apply corrections to a draft and return the updated profile and preview. */
-export function refineProfile(
-  draft: ProfileDraft,
-  refinements: Refinement[],
-  limit: number,
-  signal?: AbortSignal,
-): Promise<ProfileResponse> {
-  return postJson<ProfileResponse>("/profiles/refine", { draft, refinements, limit }, signal);
+/**
+ * The mix a set of interests would get right now. Works without an account and
+ * stores nothing on the server; the client keeps the answer.
+ */
+export function makeFirstMix(draft: ProfileDraft, signal?: AbortSignal): Promise<FirstMix> {
+  return postJson<FirstMix>("/profiles/mix", { draft }, signal);
 }
 
 async function mutate<T>(
   path: string,
-  method: "POST" | "PUT" | "DELETE",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   body?: unknown,
 ): Promise<T> {
   let response: Response;
@@ -251,6 +231,7 @@ export function registerAccount(input: {
   email: string;
   password: string;
   display_name: string;
+  mix_email: boolean;
 }): Promise<AccountUser> {
   return mutate<AccountUser>("/auth/register", "POST", {
     ...input,
@@ -285,12 +266,8 @@ export function saveAccountProfile(draft: ProfileDraft): Promise<ProfileDraft> {
   return mutate<ProfileDraft>("/me/profile", "PUT", draft);
 }
 
-export function getAccountProfile(): Promise<ProfileDraft> {
-  return request<ProfileDraft>(buildUrl("/me/profile"));
-}
-
-export function getAccountFeed(limit = 20): Promise<AccountFeedResponse> {
-  return mutate<AccountFeedResponse>(`/me/feed?limit=${String(limit)}`, "POST");
+export function getAccountProfile(signal?: AbortSignal): Promise<ProfileDraft> {
+  return request<ProfileDraft>(buildUrl("/me/profile"), signal);
 }
 
 export function sendInteractions(events: RecommendationInteraction[]): Promise<{
@@ -300,12 +277,58 @@ export function sendInteractions(events: RecommendationInteraction[]): Promise<{
   return mutate("/me/interactions", "POST", { events });
 }
 
-export function listSavedPapers(): Promise<PaperSummary[]> {
-  return request<PaperSummary[]>(buildUrl("/me/saved-papers"));
+export function listSavedPapers(signal?: AbortSignal): Promise<SavedPaper[]> {
+  return request<SavedPaper[]>(buildUrl("/me/saved-papers"), signal);
+}
+
+/** Saves a paper, or moves a saved one between "not read yet" and "read". */
+export function putSavedPaper(paperId: string, read: boolean): Promise<void> {
+  return mutate<void>(`/me/saved-papers/${encodeURIComponent(paperId)}`, "PUT", { read });
 }
 
 export function removeSavedPaper(paperId: string): Promise<void> {
   return mutate<void>(`/me/saved-papers/${encodeURIComponent(paperId)}`, "DELETE");
+}
+
+export function importSavedPapers(papers: { paper_id: string; read: boolean }[]): Promise<void> {
+  return mutate<void>("/me/saved-papers/import", "POST", { papers });
+}
+
+export function getLatestMix(signal?: AbortSignal): Promise<LatestMix> {
+  return request<LatestMix>(buildUrl("/me/mix"), signal);
+}
+
+/** Makes a new account's first mix, out of the one on this device if there is one. */
+export function startMixes(papers: { paper_id: string; read: boolean }[]): Promise<LatestMix> {
+  return mutate<LatestMix>("/me/mixes", "POST", { papers });
+}
+
+export function listMixes(signal?: AbortSignal): Promise<MixListItem[]> {
+  return request<MixListItem[]>(buildUrl("/me/mixes"), signal);
+}
+
+export function getMix(id: string, signal?: AbortSignal): Promise<Mix> {
+  return request<Mix>(buildUrl(`/me/mixes/${encodeURIComponent(id)}`), signal);
+}
+
+export function markMixPaperRead(mixId: string, paperId: string): Promise<void> {
+  return mutate<void>(
+    `/me/mixes/${encodeURIComponent(mixId)}/papers/${encodeURIComponent(paperId)}/read`,
+    "PUT",
+  );
+}
+
+export function getPaperState(id: string, signal?: AbortSignal): Promise<PaperState> {
+  return request<PaperState>(buildUrl(`/me/papers/${encodeURIComponent(id)}`), signal);
+}
+
+export function setMixEmail(on: boolean): Promise<AccountUser> {
+  return mutate<AccountUser>("/users/me", "PATCH", { mix_email: on });
+}
+
+/** The link in a mix email, which carries its own proof and needs no session. */
+export function stopMixEmails(token: string): Promise<void> {
+  return mutate<void>(`/mix-email/stop?token=${encodeURIComponent(token)}`, "POST");
 }
 
 export function forgotPassword(email: string): Promise<void> {

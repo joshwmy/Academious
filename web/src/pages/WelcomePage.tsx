@@ -1,254 +1,210 @@
 /**
- * First run: three short steps from a new account to a personal feed.
+ * Setup: fields, topics, and whether to be emailed. Then a mix.
  *
- *   1. Fields   - broad areas, as chips. Required: at least one.
- *   2. Topics   - a few specific interests, typed. Optional.
- *   3. Explore  - how the feed improves, then the feed itself.
- *
- * This is the short road into the same profile /profile edits in full. It
- * writes an ordinary ProfileDraft through previewProfile, so the server
- * normalises it exactly as it would a hand-built one, and it is kept on this
- * device like any other draft; FeedPage syncs it to the account once the
- * email is verified. Dislikes, example papers and discovery settings are left
- * at their defaults - they are tuning, and tuning belongs after a first look
- * at the feed, not before it.
+ * An account is not needed for any of it. The first mix is made and kept on this
+ * device, so a newcomer sees what they are being asked to sign up for. Only
+ * someone who asks for emails is sent to make an account, and their mix is
+ * waiting when they come back.
  */
 
-import { useState, type KeyboardEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { previewProfile, saveAccountProfile } from "../api/client";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { makeFirstMix, saveAccountProfile, setMixEmail } from "../api/client";
+import { ApiError } from "../api/errors";
 import type { ProfileDraft } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import { PAGE_SIZE, type FeedHandoff } from "./FeedPage";
-import { Logo } from "../components/Logo";
+import { Icon } from "../components/Icon";
+import { LogoLink } from "../components/Logo";
+import { SetupSlots } from "../components/Tiles";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import { useLibrary } from "../library/context";
+import { EMPTY_DRAFT, MAX_TOPIC_LENGTH, addTopic, hasInterests, toggleField } from "../lib/draft";
 import { FIELDS } from "../lib/filters";
-import { stagger } from "../lib/motion";
-import { loadProfileDraft, saveProfileDraft } from "../lib/profileStorage";
-import "../styles/motion.css";
-import "./AuthPage.css";
+import { loadProfileDraft, saveProfileDraft, setWantsMixEmail } from "../lib/profileStorage";
 import "./WelcomePage.css";
 
-/** Mirrors `limits` from GET /profiles/options. */
-const MAX_FIELDS = 8;
-const MAX_TOPICS = 12;
-const MAX_TOPIC_LENGTH = 200;
-
-const EXPLORE_TIPS = [
-  { title: "Open what catches your eye", body: "Every paper you read tells your feed a little more about what you care about." },
-  { title: "Save the ones worth keeping", body: "Saved papers build your collection and pull similar work closer." },
-  { title: "Say more, or less, like this", body: "Each paper has quick feedback buttons. A few taps reshape tomorrow's feed." },
+const SIDE = [
+  "Each step fills in part of your first mix.",
+  "Two or three topics is plenty to start.",
+  "Your first mix looks back over the last 90 days, so it’s ready right away.",
 ];
 
-function draftFrom(fields: string[], topics: string[]): ProfileDraft {
-  const existing = loadProfileDraft();
-  return {
-    fields,
-    interests: topics.map((text) => ({ text, importance: "interested" as const })),
-    example_papers: existing?.example_papers ?? [],
-    negatives: existing?.negatives ?? [],
-    negative_papers: existing?.negative_papers ?? [],
-    blocked_topics: existing?.blocked_topics ?? [],
-    discovery: existing?.discovery ?? {
-      freshness: "balanced",
-      exploration: "balanced",
-      publication: "include_preprints",
-    },
-  };
+function startingDraft(topic: string | null): { draft: ProfileDraft; text: string } {
+  const draft = loadProfileDraft() ?? EMPTY_DRAFT;
+  if (!topic) return { draft, text: "" };
+  const added = addTopic(draft, topic);
+  // One we cannot use yet is left in the box, where it can be finished.
+  return added.problem ? { draft, text: topic.trim() } : { draft: added.draft, text: "" };
 }
 
 export function WelcomePage() {
-  useDocumentTitle("Welcome");
+  useDocumentTitle("Set up your mix");
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const [params] = useSearchParams();
+  const { user, refresh } = useAuth();
+  const { account, ready, setDeviceMix } = useLibrary();
+  const [start] = useState(() => startingDraft(params.get("topic")));
+  const [draft, setDraft] = useState(start.draft);
+  const [text, setText] = useState(start.text);
   const [step, setStep] = useState(0);
-  const [fields, setFields] = useState<string[]>(() => loadProfileDraft()?.fields ?? []);
-  const [topics, setTopics] = useState<string[]>(
-    () => loadProfileDraft()?.interests.map((interest) => interest.text) ?? [],
-  );
-  const [topicText, setTopicText] = useState("");
+  const [email, setEmail] = useState<boolean | null>(null);
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const firstName = user?.display_name.split(" ")[0];
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    window.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+  }, [step]);
 
-  const toggleField = (slug: string) => {
-    if (fields.includes(slug)) {
-      setError(null);
-      setFields(fields.filter((value) => value !== slug));
-      return;
+  const move = (to: number) => { setNote(""); setStep(to); };
+
+  /** The draft with whatever is still in the box, or null if that needs work. */
+  const withText = (): ProfileDraft | null => {
+    const { draft: next, problem } = addTopic(draft, text);
+    if (problem) {
+      setNote(problem);
+      return null;
     }
-    if (fields.length >= MAX_FIELDS) {
-      setError(`Pick up to ${MAX_FIELDS} fields - you can refine them later.`);
-      return;
-    }
-    setError(null);
-    setFields([...fields, slug]);
+    setDraft(next);
+    setText("");
+    setNote("");
+    return next;
   };
 
-  const addTopic = () => {
-    const text = topicText.trim().slice(0, MAX_TOPIC_LENGTH);
-    if (!text) return;
-    if (topics.some((topic) => topic.toLowerCase() === text.toLowerCase())) {
-      setTopicText("");
-      return;
-    }
-    if (topics.length >= MAX_TOPICS) {
-      setError(`That's ${MAX_TOPICS} topics - plenty to start with.`);
-      return;
-    }
-    setError(null);
-    setTopics((current) => [...current, text]);
-    setTopicText("");
-  };
-
-  const onTopicKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter" || event.key === ",") {
-      event.preventDefault();
-      addTopic();
-    } else if (event.key === "Backspace" && topicText === "" && topics.length > 0) {
-      setTopics((current) => current.slice(0, -1));
+  const next = () => {
+    if (step === 0) {
+      if (draft.fields.length === 0 && draft.interests.length === 0 && !text) setNote("Pick at least one field.");
+      else move(1);
+    } else {
+      const ready = withText();
+      if (!ready) return;
+      if (hasInterests(ready)) move(2);
+      else setNote("Add a topic, or go back and pick a field.");
     }
   };
 
   const finish = async () => {
     setBusy(true);
-    setError(null);
+    setNote("");
     try {
-      const pending = topicText.trim();
-      const allTopics = pending && !topics.includes(pending) ? [...topics, pending] : topics;
-      const response = await previewProfile(draftFrom(fields, allTopics), PAGE_SIZE);
-      saveProfileDraft(response.draft);
-      if (user?.is_verified) await saveAccountProfile(response.draft);
-      navigate("/feed", { replace: true, state: { preview: response } satisfies FeedHandoff });
-    } catch {
-      setError("We couldn't build your feed just now. Try again in a moment.");
+      const made = await makeFirstMix(draft);
+      if (account) {
+        await saveAccountProfile(made.draft);
+        if (email !== null && email !== user?.mix_email) {
+          await setMixEmail(email);
+          await refresh();
+        }
+        void navigate("/mix", { replace: true });
+        return;
+      }
+      saveProfileDraft(made.draft);
+      setDeviceMix({ made_at: new Date().toISOString(), papers: made.papers });
+      setWantsMixEmail(email === true);
+      void navigate(email && !user ? "/signup" : "/mix", { replace: true });
+    } catch (cause: unknown) {
+      setNote(
+        cause instanceof ApiError && cause.kind === "invalid_request" ? cause.message
+          : cause instanceof ApiError && cause.kind === "network" ? "We can’t reach Academious. Check your connection."
+            : "We couldn’t make your mix just now. Try again in a moment.",
+      );
       setBusy(false);
     }
   };
 
+  const done = [draft.fields.length > 0, draft.interests.length > 0, email !== null];
   return (
-    <div className="auth welcome">
-      <div className="auth__glow" aria-hidden="true" />
-      <Link to="/" className="auth__brand" aria-label="Academious, home"><Logo /></Link>
-
-      <ol className="welcome__progress" aria-label="Setup progress">
-        {["Fields", "Topics", "Explore"].map((label, index) => (
-          <li
-            key={label}
-            className={index === step ? "welcome__dot welcome__dot--current" : index < step ? "welcome__dot welcome__dot--done" : "welcome__dot"}
-            aria-current={index === step ? "step" : undefined}
-          >
-            <span className="sr-only">{label}{index < step ? " (done)" : ""}</span>
-          </li>
-        ))}
-      </ol>
-
-      <main className="welcome__card" key={step}>
-        {step === 0 ? (
-          <section className="rise" aria-labelledby="welcome-fields">
-            <h1 className="welcome__title" id="welcome-fields">
-              {firstName ? `Welcome, ${firstName}. ` : ""}What do you work on?
-            </h1>
-            <p className="welcome__lead">Pick the fields you'd like to hear about. Choose as many as fit, up to {MAX_FIELDS}.</p>
-            <div className="welcome__chips" role="group" aria-label="Fields">
-              {FIELDS.map((field, index) => {
-                const selected = fields.includes(field.slug);
-                return (
-                  <button
-                    key={field.slug}
-                    type="button"
-                    className={selected ? "chip chip--selected rise" : "chip rise"}
-                    style={stagger(Math.min(index, 12) * 0.35)}
-                    aria-pressed={selected}
-                    onClick={() => toggleField(field.slug)}
-                  >
-                    {selected ? <svg className="chip__tick" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" /></svg> : null}
-                    {field.label}
-                  </button>
-                );
-              })}
-            </div>
-            {error ? <p className="auth__error pop" role="alert">{error}</p> : null}
-            <div className="welcome__actions">
-              <span className="welcome__count" aria-live="polite">{fields.length} selected</span>
-              <button className="button" type="button" disabled={fields.length === 0} onClick={() => { setError(null); setStep(1); }}>
-                Continue
-              </button>
-            </div>
-          </section>
-        ) : null}
-
-        {step === 1 ? (
-          <section className="rise" aria-labelledby="welcome-topics">
-            <h1 className="welcome__title" id="welcome-topics">Anything more specific?</h1>
-            <p className="welcome__lead">
-              Add a few topics, methods or questions you follow. Press Enter after each one.
-            </p>
-            <div className="topic-input">
-              {topics.map((topic) => (
-                <span className="topic pop" key={topic}>
-                  {topic}
-                  <button type="button" className="topic__remove" aria-label={`Remove ${topic}`} onClick={() => setTopics((current) => current.filter((value) => value !== topic))}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-                  </button>
-                </span>
-              ))}
-              <input
-                className="topic-input__field"
-                value={topicText}
-                maxLength={MAX_TOPIC_LENGTH}
-                placeholder={topics.length ? "Add another…" : "e.g. protein folding, causal inference"}
-                aria-label="Add a topic"
-                onChange={(event) => setTopicText(event.target.value)}
-                onKeyDown={onTopicKey}
-                onBlur={addTopic}
-                autoFocus
-              />
-            </div>
-            {error ? <p className="auth__error pop" role="alert">{error}</p> : null}
-            <div className="welcome__actions">
-              <button className="button button--plain" type="button" onClick={() => setStep(0)}>Back</button>
-              <button className="button" type="button" onClick={() => { addTopic(); setError(null); setStep(2); }}>
-                {topics.length || topicText.trim() ? "Continue" : "Skip for now"}
-              </button>
-            </div>
-          </section>
-        ) : null}
-
-        {step === 2 ? (
-          <section className="rise" aria-labelledby="welcome-explore">
-            <h1 className="welcome__title" id="welcome-explore">The more you explore, the better it gets</h1>
-            <p className="welcome__lead">
-              Your feed starts from what you just told us, then keeps learning from what you do.
-            </p>
-            <ul className="explore">
-              {EXPLORE_TIPS.map((tip, index) => (
-                <li className="explore__item rise" key={tip.title} style={stagger(index + 1)}>
-                  <span className="explore__icon" aria-hidden="true">{index + 1}</span>
-                  <span>
-                    <strong className="explore__title">{tip.title}</strong>
-                    <span className="explore__body">{tip.body}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {user && !user.is_verified ? (
-              <p className="welcome__note">
-                We sent a verification link to <strong>{user.email}</strong>. Verify it to keep your
-                feed in sync across devices.
-              </p>
-            ) : null}
-            {error ? <p className="auth__error pop" role="alert">{error}</p> : null}
-            <div className="welcome__actions">
-              <button className="button button--plain" type="button" onClick={() => setStep(1)}>Back</button>
-              <button className="button button--large" type="button" disabled={busy} onClick={() => void finish()}>
-                {busy ? "Building your feed…" : "Show my feed"}
-              </button>
-            </div>
-          </section>
-        ) : null}
+    <div className="welcome">
+      <header className="welcome__top">
+        <LogoLink />
+        <p>Step {step + 1} of 3</p>
+      </header>
+      <main className="welcome__main">
+        <div className="welcome__side">
+          <SetupSlots done={done} />
+          <p>{SIDE[step]}</p>
+        </div>
+        <section className="welcome__step slide-forward" key={step}>
+          {step === 0 ? (
+            <>
+              <div className="page__head">
+                <h1 ref={heading} tabIndex={-1}>What do you work on?</h1>
+                <p className="lead">Pick up to eight fields. You can change these any time.</p>
+              </div>
+              <div className="chips" role="group" aria-label="Fields">
+                {FIELDS.map((field) => (
+                  <button key={field.slug} type="button" className="chip" aria-pressed={draft.fields.includes(field.slug)} onClick={() => {
+                    const { draft: changed, problem } = toggleField(draft, field.slug);
+                    setDraft(changed);
+                    setNote(problem ?? "");
+                  }}>{field.label}</button>
+                ))}
+              </div>
+            </>
+          ) : null}
+          {step === 1 ? (
+            <>
+              <div className="page__head">
+                <h1 ref={heading} tabIndex={-1}>Which topics do you follow?</h1>
+                <p className="lead">Your own words work best. “Oversmoothing in graph networks” finds more than “AI”.</p>
+              </div>
+              <form className="welcome__add" onSubmit={(event: FormEvent) => { event.preventDefault(); withText(); }}>
+                <input className="input" aria-label="Add a topic" placeholder="Add a topic" value={text} maxLength={MAX_TOPIC_LENGTH} autoComplete="off" onChange={(event) => { setText(event.target.value); setNote(""); }} />
+                <button type="submit" className="button button--second button--square">Add</button>
+              </form>
+              <ul className="welcome__topics" aria-label="Your topics">
+                {draft.interests.map((interest) => (
+                  <li key={interest.text}>
+                    <span>{interest.text}</span>
+                    <button type="button" className="icon-button" aria-label={`Remove ${interest.text}`} onClick={() => setDraft({ ...draft, interests: draft.interests.filter((other) => other !== interest) })}><Icon name="close" /></button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {step === 2 ? (
+            <>
+              <div className="page__head">
+                <h1 ref={heading} tabIndex={-1}>Want to know when a mix is ready?</h1>
+                <p className="lead">New mixes come when there’s enough good research, so they don’t keep to a schedule.</p>
+              </div>
+              <fieldset className="welcome__options">
+                <legend className="sr-only">How to hear about new mixes</legend>
+                <Option checked={email === true} onChoose={() => setEmail(true)} title="Email me each new mix">
+                  {user ? "Only when one is ready." : "Only when one is ready. You’ll need an account, so we know where to send it."}
+                </Option>
+                <Option checked={email === false} onChoose={() => setEmail(false)} title="I’ll check myself">
+                  No emails. Your latest mix is always here.
+                </Option>
+              </fieldset>
+            </>
+          ) : null}
+        </section>
       </main>
+      <div className="welcome__bar">
+        {step > 0 ? <button type="button" className="text-button text-button--plain" onClick={() => move(step - 1)}>Back</button> : null}
+        <p role="status">{note || (step === 0 && draft.fields.length > 0 ? `${String(draft.fields.length)} selected` : "")}</p>
+        {step < 2 ? (
+          <button type="button" className="button" onClick={next}>{step === 1 && draft.interests.length === 0 && !text ? "Skip" : "Continue"}</button>
+        ) : (
+          <button type="button" className="button" disabled={busy || !ready} onClick={() => void finish()}>
+            {busy ? "Making your mix…" : email && !user ? "Create account" : "Show my mix"}
+          </button>
+        )}
+      </div>
     </div>
+  );
+}
+
+function Option({ checked, onChoose, title, children }: { checked: boolean; onChoose: () => void; title: string; children: React.ReactNode }) {
+  return (
+    <label className="option">
+      <input type="radio" name="email" className="sr-only" checked={checked} onChange={onChoose} />
+      <span className="option__title">{title}</span>
+      <span className="option__detail">{children}</span>
+    </label>
   );
 }

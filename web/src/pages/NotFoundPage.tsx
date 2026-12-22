@@ -1,21 +1,14 @@
 import { Link } from "react-router-dom";
+import { Message } from "../components/States";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
-import "./Page.css";
 
 export function NotFoundPage() {
   useDocumentTitle("Page not found");
-
   return (
     <div className="page">
-      <header className="page__header">
-        <h1 className="page__title">Page not found</h1>
-        <p className="page__lead">There is nothing at this address.</p>
-      </header>
-      <p>
-        <Link className="button" to="/feed">
-          Back to recent papers
-        </Link>
-      </p>
+      <Message level={1} title="This page doesn’t exist" action={<Link className="button" to="/mix">Go to your mix</Link>}>
+        <p>The link may be old or mistyped.</p>
+      </Message>
     </div>
   );
 }

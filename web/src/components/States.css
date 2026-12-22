@@ -1,97 +1,16 @@
-/* The skeleton is the list it replaces: same panel, same dividers, same row
-   padding. A placeholder at different spacing hands the reader a layout that
-   jumps the moment the data lands. */
-.skeleton-list {
-  background: var(--surface);
-  border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
+.loading-row { --tile: 84px; display: flex; gap: 22px; align-items: center; padding: 22px 0; border-top: 1px solid var(--line); }
+.loading-row__lines { flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; }
+.loading-row__lines span { height: 16px; border-radius: 6px; background: var(--line); width: 88%; }
+.loading-row__lines span:first-child { height: 20px; width: 62%; }
+.loading-row__lines span:last-child { width: 24%; }
 
-.skeleton-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5);
-}
+.message { border-top: 3px solid var(--ink); padding: 18px 0 28px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.message__title { font-size: 24px; line-height: 1.2; letter-spacing: -0.02em; }
+h1.message__title { font-size: 40px; line-height: 1.08; letter-spacing: -0.03em; }
+.message__body { font-size: 17px; color: var(--muted); max-width: 48ch; display: flex; flex-direction: column; gap: 10px; }
+.message__action { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin-top: 4px; }
 
-.skeleton-card + .skeleton-card {
-  border-top: var(--border-width) solid var(--border);
-}
-
-.skeleton-line {
-  height: 0.75rem;
-  border-radius: var(--radius-sm);
-  background: var(--surface-inset);
-}
-
-.skeleton-line--title {
-  height: 1.3rem;
-  width: 70%;
-}
-
-.skeleton-line--authors {
-  width: 45%;
-}
-
-.skeleton-line--short {
-  width: 30%;
-}
-
-/* A single slow pulse, and none at all for reduced-motion users (tokens.css). */
-@media (prefers-reduced-motion: no-preference) {
-  .skeleton-line {
-    animation: skeleton-pulse 1.6s ease-in-out infinite;
-  }
-}
-
-@keyframes skeleton-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-
-.state-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  align-items: flex-start;
-  padding: var(--space-6);
-  background: var(--surface);
-  border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-lg);
-}
-
-.state-panel--error {
-  border-color: var(--danger-border);
-  background: var(--danger-surface);
-}
-
-.state-panel__title {
-  font-family: var(--font-serif);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-normal);
-}
-
-.state-panel__body {
-  color: var(--text-secondary);
-  max-width: var(--measure-lead);
-}
-
-.state-panel__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-1);
-}
-
-@media (max-width: 46rem) {
-  .skeleton-card,
-  .state-panel {
-    padding: var(--space-4);
-  }
+@media (max-width: 760px) {
+  .loading-row { --tile: 52px; gap: 14px; }
+  h1.message__title { font-size: 32px; }
 }

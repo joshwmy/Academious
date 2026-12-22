@@ -1,176 +1,190 @@
 /**
- * The front door, for anyone without an account or a saved profile.
+ * The front door.
  *
- * One job: say what Academious does in the time it takes to read a headline,
- * then ask for a sign-up. Everything below the hero answers the two questions a
- * researcher asks before handing over an email address - where do the papers
- * come from, and why would this be better than a search box - and each section
- * ends at the same call to action rather than inventing a new one.
+ * It makes one argument, by doing it: say what you study, and the wall of
+ * everything new goes quiet except for a few papers. The box at the top is the
+ * first step of setup, not a decoration, and what is typed there goes with you.
  *
- * The feed preview in the hero is an illustration, hidden from assistive
- * technology: its titles are representative, not records from the corpus.
+ * The two example mixes are samples, and the page says so.
  */
 
-import { Link } from "react-router-dom";
-import { LegalLinks } from "../components/LegalLinks";
-import { LogoMark, Logo } from "../components/Logo";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Icon } from "../components/Icon";
+import { LogoLink } from "../components/Logo";
+import { SiteFooter } from "../components/AppShell";
+import { Cover, NextMixSlots, Tile, TileStrip, Wall, type WallPick } from "../components/Tiles";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
-import { useReveal } from "../hooks/useReveal";
-import { stagger } from "../lib/motion";
-import "../styles/motion.css";
+import { MAX_TOPIC_LENGTH } from "../lib/draft";
+import { SAMPLES, type Sample } from "./samples";
 import "./LandingPage.css";
 
-const SOURCES = ["arXiv", "bioRxiv", "medRxiv", "Europe PMC", "OpenAlex"];
+interface Example {
+  name: string;
+  papers: number[];
+  wide: WallPick[];
+  phone: WallPick[];
+}
 
-const STEPS = [
-  {
-    title: "Tell us what you study",
-    body: "Pick your fields and a few topics. It takes about a minute, and you can change it whenever your work moves on.",
-  },
-  {
-    title: "We read the new literature",
-    body: "Every day, fresh preprints and papers from five open sources are matched against your interests and ranked for you.",
-  },
-  {
-    title: "Your feed learns as you explore",
-    body: "Open what catches your eye, save what matters, and tell it when something misses. The more you explore, the sharper your feed becomes.",
-  },
-];
+const GRAPHS: Example = {
+  name: "Graph neural networks",
+  papers: [0, 2, 4],
+  wide: [{ at: [1, 1], tile: 0 }, { at: [4, 2], tile: 2 }, { at: [2, 5], tile: 4 }],
+  phone: [{ at: [1, 0], tile: 0 }, { at: [3, 1], tile: 2 }, { at: [0, 3], tile: 4 }],
+};
+const MICROBES: Example = {
+  name: "Microbial genomics",
+  papers: [1, 3, 5],
+  wide: [{ at: [3, 1], tile: 1 }, { at: [1, 3], tile: 3 }, { at: [4, 5], tile: 5 }],
+  phone: [{ at: [3, 0], tile: 1 }, { at: [1, 2], tile: 3 }, { at: [4, 3], tile: 5 }],
+};
+const EXAMPLES = [GRAPHS, MICROBES];
 
-const PROMISES = [
-  {
-    title: "Retraction-aware",
-    body: "Retracted work is flagged, using the Retraction Watch database.",
-  },
-  {
-    title: "Open access, marked",
-    body: "See at a glance which papers you can read in full right now.",
-  },
-  {
-    title: "Your data, your call",
-    body: "Personalisation is opt-in, and deleting your account deletes everything.",
-  },
-];
-
-const PREVIEW = [
-  { title: "Single-cell atlas of the developing human cortex", tags: ["neuroscience", "Open access"], source: "bioRxiv" },
-  { title: "Scaling laws for protein language models", tags: ["machine learning"], source: "arXiv" },
-  { title: "Long-term outcomes of early sepsis bundles", tags: ["medicine", "Peer-reviewed"], source: "Europe PMC" },
+const FACTS: [string, string][] = [
+  ["Where papers come from", "arXiv, bioRxiv, medRxiv, Europe PMC and OpenAlex. It’s recent research, not everything ever published."],
+  ["Retracted work", "Flagged clearly on the paper, using the Retraction Watch database."],
+  ["Free to read", "Papers you can read in full are marked, with a link to the PDF."],
+  ["Your data", "Personalisation is your choice. Delete your account and your data goes with it."],
 ];
 
 export function LandingPage() {
-  useDocumentTitle(null);
-  const revealRef = useReveal<HTMLDivElement>();
+  useDocumentTitle("Academious");
+  const navigate = useNavigate();
+  const [picked, setPicked] = useState(0);
+  const [turn, setTurn] = useState(0);
+  const [text, setText] = useState(GRAPHS.name);
+  const [keystroke, setKeystroke] = useState<number | undefined>(undefined);
+  const example = EXAMPLES[picked] ?? GRAPHS;
+
+  const pick = (n: number) => {
+    setPicked(n);
+    setText(EXAMPLES[n]?.name ?? "");
+    setTurn(turn + 1);
+    setKeystroke(undefined);
+  };
+  const start = (event: FormEvent) => {
+    event.preventDefault();
+    const topic = text.trim();
+    void navigate(topic ? `/welcome?topic=${encodeURIComponent(topic)}` : "/welcome");
+  };
 
   return (
-    <div className="landing" ref={revealRef}>
-      <a className="skip-link" href="#landing-main">Skip to content</a>
-      <header className="landing-nav">
-        <Link to="/" className="landing-nav__brand" aria-label="Academious, home"><Logo /></Link>
-        <nav className="landing-nav__links" aria-label="Site">
-          <a href="#how" className="landing-nav__link">How it works</a>
-          <Link to="/feed" className="landing-nav__link">Browse papers</Link>
-          <Link to="/signin" className="landing-nav__link landing-nav__link--keep">Sign in</Link>
-          <Link to="/signup" className="button landing-nav__cta">Get started</Link>
-        </nav>
-      </header>
-
-      <main id="landing-main">
-        <section className="hero">
-          <div className="hero__glow" aria-hidden="true" />
-          <div className="hero__copy">
-            <p className="hero__eyebrow rise" style={stagger(0)}>
-              <span className="hero__dot" aria-hidden="true" />
-              New research, every morning
-            </p>
-            <h1 className="hero__title rise" style={stagger(1)}>
-              Keep up with your field, <span className="hero__accent">without the search box.</span>
-            </h1>
-            <p className="hero__lead rise" style={stagger(2)}>
-              Academious reads the new papers so you don't have to. Tell it what you work on, and
-              each day it brings you the handful worth your attention.
-            </p>
-            <div className="hero__actions rise" style={stagger(3)}>
-              <Link to="/signup" className="button button--large">Create your account</Link>
-              <Link to="/feed" className="button button--quiet button--large">Browse papers first</Link>
+    <div className="landing">
+      <a className="skip-link" href="#main">Skip to content</a>
+      <section className="hero">
+        <header className="hero__top">
+          <LogoLink onDark />
+          <nav aria-label="Site">
+            <Link className="hero__browse" to="/search">Browse papers</Link>
+            <Link to="/signin">Sign in</Link>
+          </nav>
+        </header>
+        <div className="hero__copy">
+          <h1>The few new papers worth your time</h1>
+          <p>Academious goes through new research from five open sources and picks out what matters to you. It comes as a short mix you can actually finish.</p>
+          <form onSubmit={start}>
+            <label htmlFor="study">What do you study?</label>
+            <div className="hero__field">
+              <input id="study" className="input" value={text} maxLength={MAX_TOPIC_LENGTH} autoComplete="off" onChange={(event) => {
+                setText(event.target.value);
+                setKeystroke((keystroke ?? 0) + 1);
+              }} />
+              <button type="submit" className="hero__go">Make my first mix</button>
             </div>
-          </div>
-
-          <div className="hero__visual" aria-hidden="true">
-            <div className="preview">
-              <div className="preview__head">
-                <span className="preview__title">Recommended for you</span>
-                <span className="preview__pill">Today</span>
-              </div>
-              {PREVIEW.map((paper, index) => (
-                <div className="preview__card rise" key={paper.title} style={stagger(index + 3)}>
-                  <div className="preview__card-top">
-                    <span className="preview__card-title">{paper.title}</span>
-                    <svg className="preview__bookmark" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z" /></svg>
-                  </div>
-                  <span className="preview__meta">{paper.source} · today</span>
-                  <span className="preview__tags">
-                    {paper.tags.map((tag) => <span className="preview__tag" key={tag}>{tag}</span>)}
-                  </span>
-                </div>
+            <div className="hero__try" role="group" aria-label="Try an example">
+              <span>Try</span>
+              {EXAMPLES.map((option, n) => (
+                <button key={option.name} type="button" aria-pressed={text === option.name} onClick={() => pick(n)}>{option.name}</button>
               ))}
             </div>
-            <div className="hero__badge hero__badge--one">
-              <LogoMark size={20} />
-              <span>12 new matches</span>
-            </div>
-            <div className="hero__badge hero__badge--two">
-              <span className="hero__badge-dot" />
-              <span>Learning from what you open</span>
-            </div>
+          </form>
+        </div>
+        <div className="hero__wall hero__wall--wide"><Wall columns={6} rows={7} picks={example.wide} turn={turn} keystroke={keystroke} /></div>
+        <div className="hero__wall hero__wall--phone"><Wall columns={5} rows={4} picks={example.phone} turn={turn} keystroke={keystroke} /></div>
+      </section>
+
+      <main id="main">
+        <section className="band example with-cover">
+          <div className="example__side">
+            <Cover key={picked} tiles={example.papers} />
+            <h2>A mix for {example.name.toLowerCase()}</h2>
+            <p className="muted">An example made from sample papers. Yours is made from what you type.</p>
           </div>
-        </section>
-
-        <section className="sources reveal" aria-label="Where the papers come from">
-          <p className="sources__label">Drawing on</p>
-          <ul className="sources__list">
-            {SOURCES.map((source) => <li key={source}>{source}</li>)}
-          </ul>
-        </section>
-
-        <section className="how" id="how" aria-labelledby="how-title">
-          <p className="section-eyebrow reveal">How it works</p>
-          <h2 className="section-title reveal" id="how-title">A personal research feed in three steps</h2>
-          <ol className="how__steps">
-            {STEPS.map((step, index) => (
-              <li className="how__step reveal" key={step.title} style={stagger(index)}>
-                <span className="how__number">{index + 1}</span>
-                <h3 className="how__title">{step.title}</h3>
-                <p className="how__body">{step.body}</p>
-              </li>
-            ))}
+          <ol className="cover-list">
+            {example.papers.map((n) => <SampleRow key={n} tile={n} sample={SAMPLES[n]} />)}
           </ol>
         </section>
 
-        <section className="promises" aria-label="What you can count on">
-          {PROMISES.map((promise, index) => (
-            <div className="promise reveal" key={promise.title} style={stagger(index)}>
-              <h3 className="promise__title">{promise.title}</h3>
-              <p className="promise__body">{promise.body}</p>
-            </div>
-          ))}
+        <section className="band band--yellow">
+          <div className="band__text">
+            <h2>When nothing good is out, we say so</h2>
+            <p>Some fields go quiet for a week. You get a new mix once at least three papers are worth reading, and the last one stays put until then.</p>
+          </div>
+          <div className="band__slots"><NextMixSlots found={1} needed={3} /></div>
         </section>
 
-        <section className="closing reveal" aria-labelledby="closing-title">
-          <h2 className="closing__title" id="closing-title">Your field, read for you.</h2>
-          <p className="closing__lead">Set up your feed in about a minute.</p>
-          <Link to="/signup" className="button button--large button--inverse">Get started</Link>
+        <Steer />
+
+        <section className="band facts" aria-labelledby="facts">
+          <h2 id="facts">What you can rely on</h2>
+          <dl>{FACTS.map(([name, detail]) => <div key={name}><dt>{name}</dt><dd>{detail}</dd></div>)}</dl>
+        </section>
+
+        <section className="close">
+          <div className="close__strip close__strip--wide"><TileStrip count={12} /></div>
+          <div className="close__strip close__strip--phone"><TileStrip count={6} /></div>
+          <div className="band close__text">
+            <div><h2>Start with one topic</h2><p>Setting up takes about a minute.</p></div>
+            <Link className="hero__go" to="/welcome">Make my first mix</Link>
+          </div>
         </section>
       </main>
-
-      <footer className="landing-footer">
-        <Logo size={20} />
-        <p>
-          Academious searches its own curated corpus of recent research from arXiv, bioRxiv/medRxiv,
-          Europe PMC and OpenAlex. It is not a search over all published science.
-        </p>
-        <LegalLinks className="landing-footer__legal" />
-      </footer>
+      <SiteFooter />
     </div>
+  );
+}
+
+function SampleRow({ sample, tile }: { sample: Sample | undefined; tile: number }): ReactNode {
+  if (!sample) return null;
+  return (
+    <li className="sample">
+      <Tile index={tile} className="turns" />
+      <div>
+        <p className="sample__why">{sample.topic ? `Because you follow ${sample.topic}` : "A step outside your interests"}</p>
+        <h3>{sample.title}</h3>
+        <p className="sample__sentence">{sample.sentence}</p>
+        <p className="sample__meta">{sample.source}</p>
+      </div>
+    </li>
+  );
+}
+
+/** The feedback buttons, working on a sample, so they need no explaining later. */
+function Steer() {
+  const [vote, setVote] = useState<"more" | "less" | null>(null);
+  const answer = (value: "more" | "less") => setVote(vote === value ? null : value);
+  return (
+    <section className="band steer">
+      <div className="band__text">
+        <h2>See why it’s there. Change what’s next.</h2>
+        <p className="muted">Every paper says why it was picked. One tap tells us if the next mix should have more like it, or less.</p>
+      </div>
+      <div className="steer__demo">
+        <div className="steer__paper">
+          <Tile index={1} className={`steer__tile${vote ? ` steer__tile--${vote}` : ""}`} />
+          <div>
+            <p className="sample__why">Because you follow microbial genomics</p>
+            <h3>{SAMPLES[1]?.title}</h3>
+          </div>
+        </div>
+        <div className="steer__buttons">
+          <button type="button" className="button button--second" aria-pressed={vote === "more"} onClick={() => answer("more")}><Icon name="more" />More like this</button>
+          <button type="button" className="button button--second" aria-pressed={vote === "less"} onClick={() => answer("less")}><Icon name="less" />Less like this</button>
+        </div>
+        <p role="status" className="muted">
+          {vote === "more" ? "Your next mix will lean this way." : vote === "less" ? "Your next mix will have less of this." : "Try it."}
+        </p>
+      </div>
+    </section>
   );
 }

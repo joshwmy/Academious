@@ -1,0 +1,10 @@
+.saved { gap: 18px; }
+.saved__status { min-height: 44px; display: flex; align-items: center; gap: 14px; color: var(--muted); }
+.saved__actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.saved .paper-row { --tile: 84px; gap: 0 22px; padding: 16px 0; }
+.saved .paper-row__title { font-size: 20px; }
+.saved .tile { border-radius: 10px; }
+@media (max-width: 760px) {
+  .saved .paper-row { --tile: 56px; gap: 0 14px; padding-bottom: 6px; }
+  .saved .paper-row__title { font-size: 17px; }
+}

@@ -118,22 +118,6 @@ export interface PaperFilterParams {
   field?: string[] | undefined;
 }
 
-/** One subject field, as `GET /fields` reports it. */
-export interface FieldSummary {
-  slug: string;
-  label: string;
-  paper_count: number;
-}
-
-export interface FieldsResponse {
-  fields: FieldSummary[];
-  /**
-   * Papers no field filter can reach. Selecting any field excludes them, which
-   * is why the number is shown rather than left to be inferred.
-   */
-  papers_without_field: number;
-}
-
 export interface PaperListParams extends PaperFilterParams {
   limit?: number | undefined;
   offset?: number | undefined;
@@ -147,13 +131,12 @@ export interface SearchParams extends PaperFilterParams {
 /**
  * Research profile creation.
  *
- * These mirror `api/schemas_profiles.py` exactly, including the deliberate
- * absence of any score, cosine or weight: a preview item carries a rank, a
- * paper and reasons, and nothing a reader cannot calibrate.
+ * These mirror `api/schemas_profiles.py` and `api/schemas_mixes.py`, including
+ * the deliberate absence of any score or cosine: a paper in a mix carries a
+ * reason in words, and nothing a reader cannot calibrate.
  *
- * The draft is the artifact this client owns. The server normalises it and
- * hands it back; there is no account and nothing is stored, so keeping it is
- * the client's job.
+ * Before there is an account the draft belongs to this client. The server
+ * normalises it and hands it back, and keeping it is the client's job.
  */
 
 export type Importance = "core" | "interested" | "occasional";
@@ -215,60 +198,67 @@ export interface DraftIssue {
   subject?: string | null;
 }
 
-export interface ProfileInterest {
-  key: string;
-  label: string;
+/** What a paper was picked for. `label` is the reader's own words, or a title. */
+export interface Because {
   kind: string;
-  polarity: string;
-  /** A word - "Core interest" - never a weight. */
-  level: string;
-  horizon: Horizon;
-  provenance: string;
-}
-
-export interface Preference {
   label: string;
-  value: string;
 }
 
-export interface SummarySection {
-  heading: string;
-  items: string[];
-}
+export type Vote = "more" | "less";
 
-export interface ProfileSummary {
-  sections: SummarySection[];
-  preferences: Preference[];
-}
-
-export interface CanonicalProfile {
-  schema_version: number;
-  model_key: string;
-  interests: ProfileInterest[];
-  preferences: Preference[];
-  blocked_topics: string[];
-  peer_reviewed_only: boolean;
-}
-
-export interface PreviewItem {
-  rank: number;
+export interface MixPaper {
   paper: PaperSummary;
-  matched_interest?: string | null;
-  /** Send this back with a refinement so it lands on the interest shown. */
-  matched_interest_key?: string | null;
-  reasons: string[];
-  is_exploration: boolean;
-  is_retracted: boolean;
+  /** Absent for the one paper from outside the reader's interests. */
+  because: Because | null;
+  is_outside: boolean;
+  read: boolean;
+  saved: boolean;
+  vote: Vote | null;
 }
 
-export interface ProfileResponse {
-  schema_version: number;
+export interface Mix {
+  id: string;
+  issued_at: string;
+  is_first: boolean;
+  papers: MixPaper[];
+}
+
+/** How close the next mix is, as of the last check. */
+export interface NextMix {
+  checked_at: string;
+  needed: number;
+  found: MixPaper[];
+  missed: MixPaper[];
+}
+
+export interface LatestMix {
+  mix: Mix | null;
+  next: NextMix | null;
+}
+
+export interface MixListItem {
+  id: string;
+  issued_at: string;
+  paper_ids: string[];
+  unread: number;
+}
+
+export interface FirstMix {
   draft: ProfileDraft;
-  profile: CanonicalProfile;
-  summary: ProfileSummary;
-  preview: PreviewItem[];
+  papers: MixPaper[];
+  window_days: number;
   issues: DraftIssue[];
-  changes: string[];
+}
+
+export interface SavedPaper {
+  paper: PaperSummary;
+  saved_at: string;
+  read: boolean;
+}
+
+export interface PaperState {
+  saved: boolean;
+  vote: Vote | null;
 }
 
 export interface AccountUser {
@@ -281,11 +271,7 @@ export interface AccountUser {
   recommendation_data_consent: boolean;
   consent_version: string | null;
   consented_at: string | null;
-}
-
-export interface AccountFeedResponse {
-  feed_session_id: string;
-  result: ProfileResponse;
+  mix_email: boolean;
 }
 
 export interface RecommendationInteraction {
@@ -301,44 +287,12 @@ export interface RecommendationInteraction {
     | "less_like_this"
     | "not_interested"
     | "dismiss"
-    | "block_topic";
+    | "block_topic"
+    | "clear_feedback";
   paper_id: string;
   occurred_at: string;
   position?: number;
   interest_key?: string;
   session_id?: string;
   dwell_ms?: number;
-}
-
-export type RefinementAction =
-  | "fits"
-  | "more_like_this"
-  | "less_like_this"
-  | "not_interested"
-  | "more_from_interest"
-  | "less_from_interest"
-  | "remove_interest"
-  | "block_topic";
-
-export interface Refinement {
-  action: RefinementAction;
-  paper_id?: string | undefined;
-  interest_key?: string | undefined;
-  topic_id?: string | undefined;
-  label?: string | undefined;
-}
-
-export interface LevelOption {
-  value: string;
-  label: string;
-}
-
-export interface ProfileOptions {
-  schema_version: number;
-  importance: LevelOption[];
-  avoidance: LevelOption[];
-  freshness: LevelOption[];
-  exploration: LevelOption[];
-  publication: LevelOption[];
-  limits: Record<string, number>;
 }

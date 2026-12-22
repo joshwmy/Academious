@@ -1,0 +1,17 @@
+.account__row { border-top: 1px solid var(--line); padding: 22px 0; display: flex; flex-wrap: wrap; gap: 12px 40px; align-items: center; justify-content: space-between; }
+.account__row > div { flex: 1 1 380px; display: flex; flex-direction: column; gap: 4px; }
+.account__row h2 { font-size: 19px; }
+.account__row p { max-width: 58ch; }
+.account__ask { border: 2px solid var(--red); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.account__ask h3 { font-size: 19px; }
+.account__ask > div { display: flex; flex-wrap: wrap; gap: 10px; }
+.switch { flex: none; width: 68px; height: 44px; padding: 4px; border: 0; background: transparent; }
+.switch > span { display: flex; width: 60px; height: 34px; padding: 4px; border-radius: 17px; background: #77728c; transition: background-color 0.2s; }
+.switch > span > span { width: 26px; height: 26px; border-radius: 13px; background: #fff; transition: transform 0.25s var(--ease); }
+.switch[aria-checked="true"] > span { background: var(--violet); }
+.switch[aria-checked="true"] > span > span { transform: translateX(26px); }
+@media (max-width: 760px) {
+  .account__row > div { flex-basis: 100%; }
+  .account__row:has(.switch) { flex-wrap: nowrap; }
+  .account__row:has(.switch) > div { flex: 1 1 0; }
+}

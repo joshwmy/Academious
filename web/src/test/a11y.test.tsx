@@ -1,149 +1,90 @@
 /**
- * Automated accessibility checks over the four real pages.
+ * Automated accessibility checks over every page.
  *
- * axe catches the mechanical violations - unlabelled controls, broken heading
- * order, insufficient contrast on the tokens, list markup that is not a list.
- * It does not catch whether the product makes sense to use, which is why the
- * page tests query by role and accessible name rather than by class.
+ * axe catches the mechanical violations: unlabelled controls, broken heading
+ * order, list markup that is not a list. It cannot see colours here, because
+ * these tests load no CSS, and it cannot say whether the product makes sense to
+ * use, which is why the page tests look things up by role and name.
  */
 
-import { render } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import axe from "axe-core";
-import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
-import { App } from "../App";
-import { jsonOk, makeDetail, makeFields, makePage, makeSummary } from "./factories";
+import { describe, expect, it } from "vitest";
+import { makeDetail, makePage, makeSummary } from "./factories";
+import { draft, guestWith, mixPaper, open, reader, signIn, stubServer } from "./server";
 
-/**
- * The filter panel asks `/fields` for its counts, so a stub that answered every
- * path with a page of papers would render a panel built from the wrong shape.
- * Routing by path keeps each request answered with what it asked for.
- */
-function stub(response: () => Response) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((input: string) =>
-      Promise.resolve(
-        new URL(input, "http://api.test").pathname === "/fields"
-          ? jsonOk(makeFields({ "computer-science": 12 }, 34))
-          : response(),
-      ),
-    ),
-  );
+const a = makeSummary({ id: "a", title: "A paper about graphs" });
+const b = makeSummary({ id: "b", title: "Another paper", retraction_status: "retracted" });
+const papers = [mixPaper(a), mixPaper(b)];
+const mix = { id: "m-1", issued_at: "2026-10-08T08:00:00Z", window_days: 14, is_first: false, papers };
+const next = { found: papers.slice(0, 1), needed: 3, sends_by: null, missed: papers };
+const routes = {
+  "GET /papers": makePage([a, b], { total: 100 }),
+  "GET /search": { query: "graph", count: 2, limit: 20, results: [a, b].map((paper, n) => ({ rank: n + 1, paper })) },
+  "GET /papers/a": makeDetail({ id: "a", retraction_status: "retracted", retraction_notice_url: "https://example.org/n" }),
+  "POST /profiles/mix": { draft, papers, window_days: 90, issues: [] },
+};
+const account = {
+  ...routes,
+  "GET /users/me": reader,
+  "GET /me/profile": draft,
+  "GET /me/saved-papers": [{ paper: a, saved_at: "2026-10-08T08:00:00Z", read: false }],
+  "GET /me/mixes": [{ id: "m-1", issued_at: mix.issued_at, is_first: false, paper_ids: ["a", "b"], unread: 1 }],
+  "GET /me/mixes/m-1": mix,
+};
+
+async function audit() {
+  const results = await axe.run(document.body, {
+    // The page is rendered into a bare div, so rules about the whole document
+    // report the test and not the site.
+    rules: { region: { enabled: false } },
+  });
+  return results.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map((node) => node.html) }));
 }
 
-async function audit(container: HTMLElement) {
-  const results = await axe.run(container, {
-    rules: {
-      // Landmark and region rules assume a whole document; these render a
-      // subtree into a bare div, so they report noise rather than defects.
-      region: { enabled: false },
-    },
-  });
-  return results.violations.map((violation) => ({
-    id: violation.id,
-    impact: violation.impact,
-    nodes: violation.nodes.length,
-  }));
-}
-
-describe("accessibility", () => {
-  it("the feed has no detectable violations", async () => {
-    stub(() =>
-      jsonOk(
-        makePage(
-          [
-            makeSummary({ id: "a", title: "A paper about graphs" }),
-            makeSummary({ id: "b", title: "Another paper", retraction_status: "retracted" }),
-          ],
-          { total: 100 },
-        ),
-      ),
-    );
-    const { container, findByRole } = render(
-      <MemoryRouter initialEntries={["/feed"]}>
-        <App />
-      </MemoryRouter>,
-    );
-    await findByRole("link", { name: "A paper about graphs" });
-
-    expect(await audit(container)).toEqual([]);
+describe("no detectable violations", () => {
+  it.each([
+    ["the landing page", "/", "The few new papers worth your time"],
+    ["setup", "/welcome", "What do you work on?"],
+    ["creating an account", "/signup", "Create your account"],
+    ["signing in", "/signin", "Welcome back"],
+    ["an unknown page", "/nowhere", "This page doesn’t exist"],
+  ])("%s", async (_, path, title) => {
+    stubServer(routes);
+    open(path);
+    await screen.findByRole("heading", { level: 1, name: title });
+    expect(await audit()).toEqual([]);
   });
 
-  it("search results have no detectable violations", async () => {
-    stub(() =>
-      jsonOk({
-        query: "graph",
-        count: 2,
-        limit: 20,
-        results: [
-          { rank: 1, paper: makeSummary({ id: "a", title: "First result" }) },
-          { rank: 2, paper: makeSummary({ id: "b", title: "Second result" }) },
-        ],
-      }),
-    );
-    const { container, findByRole } = render(
-      <MemoryRouter initialEntries={["/search?q=graph"]}>
-        <App />
-      </MemoryRouter>,
-    );
-    await findByRole("link", { name: "First result" });
-
-    expect(await audit(container)).toEqual([]);
+  it.each([
+    ["a guest’s mix", "/mix", "Your first mix"],
+    ["the reader", "/mix/read?paper=1", "Neural message passing on interaction graphs"],
+    ["the end of a mix", "/mix/read?paper=end", "That’s the whole mix"],
+    ["search", "/search?q=graph", "Search"],
+    ["browsing", "/search", "Search"],
+    ["a paper", "/papers/a", "Neural message passing on interaction graphs"],
+    ["an empty saved list", "/saved", "Saved"],
+  ])("%s", async (_, path, title) => {
+    stubServer(routes);
+    guestWith(papers);
+    open(path);
+    await screen.findByRole("heading", { level: 1, name: title });
+    await screen.findAllByRole("link");
+    expect(await audit()).toEqual([]);
   });
 
-  it("the paper detail page has no detectable violations", async () => {
-    stub(() =>
-      jsonOk(
-        makeDetail({
-          retraction_status: "retracted",
-          retraction_notice_url: "https://example.org/notice",
-        }),
-      ),
-    );
-    const { container, findByRole } = render(
-      <MemoryRouter initialEntries={["/papers/11111111-1111-4111-8111-111111111111"]}>
-        <App />
-      </MemoryRouter>,
-    );
-    await findByRole("heading", { level: 1 });
-
-    expect(await audit(container)).toEqual([]);
-  });
-
-  it("profile creation has no detectable violations", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: string) => {
-        const path = new URL(input, "http://api.test").pathname;
-        if (path === "/fields") return Promise.resolve(jsonOk(makeFields()));
-        if (path === "/profiles/options") {
-          return Promise.resolve(
-            jsonOk({
-              schema_version: 1,
-              importance: [
-                { value: "core", label: "Core" },
-                { value: "interested", label: "Interested" },
-                { value: "occasional", label: "Occasional" },
-              ],
-              avoidance: [],
-              freshness: [{ value: "balanced", label: "Balanced" }],
-              exploration: [{ value: "balanced", label: "Balanced" }],
-              publication: [{ value: "include_preprints", label: "Include preprints" }],
-              limits: { interest_characters: 200 },
-            }),
-          );
-        }
-        return Promise.reject(new Error(`unhandled path ${path}`));
-      }),
-    );
-    const { container, findByRole } = render(
-      <MemoryRouter initialEntries={["/profile"]}>
-        <App />
-      </MemoryRouter>,
-    );
-    await findByRole("button", { name: "Computer Science" });
-
-    expect(await audit(container)).toEqual([]);
+  it.each([
+    ["the quiet screen", "/mix", "Your next mix isn’t ready yet"],
+    ["previous mixes", "/mixes", "Previous mixes"],
+    ["an old mix", "/mixes/m-1", "Thursday 8 October"],
+    ["saved papers", "/saved", "Saved"],
+    ["interests", "/interests", "Your interests"],
+    ["the account", "/account", "Your account"],
+  ])("%s", async (_, path, title) => {
+    signIn();
+    stubServer({ ...account, "GET /me/mix": { mix: { ...mix, papers: papers.map((item) => ({ ...item, read: true })) }, next } });
+    open(path);
+    await screen.findByRole("heading", { level: 1, name: title });
+    expect(await audit()).toEqual([]);
   });
 });

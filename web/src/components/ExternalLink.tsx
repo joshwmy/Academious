@@ -9,21 +9,19 @@
  */
 
 import { safeExternalUrl } from "../lib/url";
-import "./ExternalLink.css";
 
 interface ExternalLinkProps {
   href: string | null | undefined;
   children: React.ReactNode;
   className?: string;
-  /** Announced to screen readers so the new tab is not a surprise. */
-  describeNewTab?: boolean;
+  onClick?: () => void;
 }
 
 export function ExternalLink({
   href,
   children,
   className,
-  describeNewTab = true,
+  onClick,
 }: ExternalLinkProps) {
   const safe = safeExternalUrl(href);
 
@@ -33,16 +31,14 @@ export function ExternalLink({
 
   return (
     <a
-      className={["external-link", className].filter(Boolean).join(" ")}
+      {...(className ? { className } : {})}
+      {...(onClick ? { onClick } : {})}
       href={safe}
       target="_blank"
       rel="noopener noreferrer"
     >
       {children}
-      <span aria-hidden="true" className="external-link__icon">
-        ↗
-      </span>
-      {describeNewTab ? <span className="sr-only"> (opens in a new tab)</span> : null}
+      <span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
 }

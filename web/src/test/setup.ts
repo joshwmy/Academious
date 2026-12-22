@@ -11,7 +11,7 @@ import "@testing-library/jest-dom/vitest";
 // dynamic import past five seconds - observed as five failures in one run and
 // none in the next, on identical code. It stays below the 20 s `testTimeout` so
 // a genuinely stuck test still fails on the assertion rather than on the file.
-configure({ asyncUtilTimeout: 15_000 });
+configure({ asyncUtilTimeout: Number(process.env.WAIT ?? 15_000) });
 
 // Tests never reach the network. Any component that tries without an explicit
 // stub fails loudly here rather than hanging or silently hitting a real API.

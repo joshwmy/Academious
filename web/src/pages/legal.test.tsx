@@ -7,7 +7,7 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { jsonError, jsonOk, makeFields } from "../test/factories";
+import { jsonError } from "../test/factories";
 
 function renderApp(path: string) {
   return render(
@@ -20,11 +20,7 @@ function renderApp(path: string) {
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn((input: string) => {
-      const url = new URL(input, "http://api.test");
-      if (url.pathname === "/fields") return Promise.resolve(jsonOk(makeFields()));
-      return Promise.resolve(jsonError(401, "Unauthorized"));
-    }),
+    vi.fn(() => Promise.resolve(jsonError(401, "Unauthorized"))),
   );
 });
 
@@ -65,7 +61,7 @@ describe("legal pages", () => {
 
   it("links both documents from the landing page footer", async () => {
     renderApp("/");
-    const footer = (await screen.findByText(/It is not a search over all published science/)).closest("footer");
+    const footer = (await screen.findByText(/not everything ever published\. Retraction/)).closest("footer");
     expect(within(footer as HTMLElement).getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
     expect(within(footer as HTMLElement).getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
   });
