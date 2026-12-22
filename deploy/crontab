@@ -82,3 +82,15 @@ MAILTO=""
 # a file lock is invisible to a hand-run `docker compose run` in a different
 # container, which is how two passes collided on 2026-09-04.
 15 1 * * * cd /srv/academious && flock -n /var/lock/academious-enrich.lock docker compose run --rm worker python scripts/enrich_from_openalex.py --apply >> /var/log/academious/enrich.log 2>&1
+
+# Make mixes, every three hours through the European and American day.
+#
+# Most runs send nothing: a reader gets a mix only once three new papers clear
+# the bar, or once two weeks have gone by with at least one. Running often is
+# what lets a mix arrive soon after its third paper does. The hours stop
+# overnight because this is also what sends the "your mix is ready" email.
+#
+# At :50 so that an embed run started at :30 has had time to pick up what the
+# last harvest added. A paper that is not embedded yet is not lost: it counts
+# from when it was embedded, so the next run finds it.
+50 6-21/3 * * * cd /srv/academious && flock -n /var/lock/academious-mixes.lock docker compose run --rm worker python -m academious.workers mixes >> /var/log/academious/mixes.log 2>&1

@@ -26,6 +26,9 @@ services:
       - edge
 
   worker:
+    environment:
+      # For the one-click "stop these emails" header on mix emails.
+      ACADEMIOUS_PUBLIC_API_URL: https://${API_DOMAIN}
     # Cron invokes this with `run --rm`; it must not come back by itself.
     restart: "no"
 

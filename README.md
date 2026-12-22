@@ -25,15 +25,16 @@ it.
 
 ## Where this actually is
 
-**Phase 3, consented account-backed personalised feed.** Public discovery still
-works anonymously; verified readers can sync their profile, saved papers and
-recommendation feedback across devices:
+**Phase 3, consented accounts and mixes.** A mix is three to six new papers worth
+a reader's time, sent when there are enough and not on a timetable. Anyone can
+search, and make a first mix, without an account; an account keeps mixes, saved
+papers and feedback across devices:
 
 | | Today | Direction |
 |---|---|---|
 | **Corpus** | Five sources harvested, normalised, deduplicated into one corpus | Broader coverage, scheduled freshness |
 | **Retrieval** | Semantic, lexical and hybrid search over a research-interest description | Candidate generation for a feed |
-| **Feed** | Ranked, explained account feed; local profile fallback; newest-first anonymous feed | Reader evaluation and larger-scale learning-to-rank |
+| **Mixes** | Short, stored, explained mixes; an optional email; a first mix without an account | Reader evaluation and larger-scale learning-to-rank |
 | **Personalisation** | Multi-centroid profile, sequential and collaborative candidates, per-reader online tuning from explicit feedback | Offline debiased training after enough traffic |
 | **Explanation** | Every preview item carries reasons tied to the profile | Calibrated explanations evaluated with readers |
 | **Understanding** | None. No LLM anywhere in the codebase | Summaries, after discovery works |

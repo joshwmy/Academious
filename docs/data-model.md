@@ -1,6 +1,6 @@
 # Data Model
 
-Eleven tables in Phase 1. Deliberately fewer than the Phase 0 specification
+Eleven tables in Phase 1, plus accounts (ADR 0012) and mixes (ADR 0013). Deliberately fewer than the Phase 0 specification
 proposed; the reasoning is in `phase-0-report.md` section 11.1 and ADR 0003.
 
 ## Tables
@@ -18,6 +18,9 @@ proposed; the reasoning is in `phase-0-report.md` section 11.1 and ADR 0003.
 | `ingestion_run` | One row per source per run. The ingestion metrics store. |
 | `source_cursor` | Where each source got to, so the next run is incremental. |
 | `job` | `SKIP LOCKED` work queue. |
+| `mix` | One reader's mix: when it was made, the window it looked at, and what became of its email. |
+| `mix_paper` | The papers in a mix, in order, with the reason for each and when it was read. |
+| `mix_progress` | Where a reader's search for their next mix has got to. |
 | `paper_embedding` | One vector per `(paper, model_key)`. `halfvec(768)`, plus `source_updated_at` — the paper version the vector was built from, which is what staleness is decided against. See [embeddings.md](embeddings.md). |
 
 `paper` additionally carries `search_tsv`, a stored generated `tsvector` over
@@ -44,9 +47,10 @@ why MeSH descriptors are deliberately unmapped.
 Absent by design: `Recommendation`, `Author`, `PaperAuthor`, `ResearchField`,
 `PaperField`, `Source`, `PaperSource`, `PaperVersion`, `CitationRelationship`.
 
-Still absent after Phase 2: any per-user table. An embedding does not depend
-on who is asking, so it is stored once globally; personalisation changes
-*which* vectors a user is compared against, not how many copies exist.
+Per-reader tables hold choices and history, never vectors. An embedding does not
+depend on who is asking, so it is stored once; personalisation changes *which*
+vectors a reader is compared against, not how many copies exist. Every one of
+these tables is removed with the account by `ON DELETE CASCADE`.
 
 ## Authors are denormalised
 

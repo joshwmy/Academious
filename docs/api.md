@@ -324,8 +324,14 @@ another. Design and reasoning: [ADR 0011](adr/0011-research-profile-creation.md)
 | Endpoint | Does |
 |---|---|
 | `GET /profiles/options` | The level vocabulary and per-stage limits, so a client hardcodes neither |
-| `POST /profiles/preview` | Normalise a draft, build the profile, return it with a feed preview |
+| `POST /profiles/mix` | Normalise a draft and return a first mix made from it |
+| `POST /profiles/preview` | Normalise a draft, build the profile, return it with a ranked preview |
 | `POST /profiles/refine` | Apply corrections to a draft, rebuild, return the new preview |
+
+The website uses only `/profiles/mix`, for setup and for "What this finds" on the
+interests page. It answers `{draft, papers, window_days, issues}`; the papers are
+in the shape described in §5c. An empty list is an answer, not an error: nothing
+in the window was close enough.
 
 ### The draft
 
@@ -422,6 +428,39 @@ A research profile can say more about someone than any single search. Nothing in
 a draft is logged: the request log records interest *counts*, candidate counts
 and timings, exactly as `/search` logs `query_length` and never the query
 (SEC-009). Nothing is persisted, and nothing is sent anywhere else.
+
+---
+
+## 5c. Mixes, saved papers and feedback
+
+For a signed-in reader with a confirmed email. Everything is private to the
+session cookie and sent with `Cache-Control: no-store`. How a mix is chosen:
+[ADR 0013](adr/0013-mixes-not-a-daily-feed.md).
+
+| Endpoint | Does |
+|---|---|
+| `GET /me/mix` | `{mix, next}`: the latest mix, and how far along the next one is |
+| `POST /me/mixes` | Makes an account's first mix, from a guest's papers if it sends any. Repeating it changes nothing. `409` with no interests |
+| `GET /me/mixes` | Every mix, newest first: date, paper ids and how many are unread |
+| `GET /me/mixes/{id}` | One mix. Somebody else's is a `404` |
+| `PUT /me/mixes/{id}/papers/{paper_id}/read` | Marks one paper read |
+| `GET /me/saved-papers` | `[{paper, saved_at, read}]` |
+| `PUT /me/saved-papers/{id}` | Saves a paper, or changes `{read}` |
+| `DELETE /me/saved-papers/{id}` | Removes it |
+| `POST /me/saved-papers/import` | Adds what a guest saved. Papers that no longer exist are skipped |
+| `GET /me/papers/{id}` | `{saved, vote}` for one paper |
+| `POST /me/interactions` | Feedback events: `more_like_this`, `less_like_this`, `clear_feedback`, `save`, `outbound_click` |
+| `PATCH /users/me` | `{mix_email}` turns the "your mix is ready" email on or off |
+| `POST /mix-email/stop?token=` | Turns it off from the email, with no sign-in. A `POST`, because mail scanners follow links |
+| `DELETE /me/account` | Deletes the account and everything it owns |
+
+A paper in a mix is `{paper, because, is_outside, read, saved, vote}`. `because`
+names the interest that matched (`{kind, label}`), or is null for the one paper
+from outside the reader's interests. There is no score, for the reason in §5b.
+
+`next` is `{found, needed, sends_by, missed}`: papers waiting for the next mix,
+how many it takes, when it goes out regardless, and good papers from the last 90
+days that no mix has held.
 
 ---
 
