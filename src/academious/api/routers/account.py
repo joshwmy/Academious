@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -311,8 +311,12 @@ def delete_account(
     user: Annotated[User, Depends(current_active_user)],
     session: Annotated[Session, Depends(get_session)],
 ) -> Response:
-    """Delete identity and all reader-owned state through database cascades."""
-    session.delete(user)
+    """Delete identity and all reader-owned state through database cascades.
+
+    By id, because `user` was loaded by the session that checked the cookie, and
+    this one refuses to delete an object that belongs to another.
+    """
+    session.execute(delete(User).where(User.__table__.c.id == user.id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

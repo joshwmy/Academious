@@ -7,11 +7,13 @@ from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from academious.api.dependencies import get_session
 from academious.api.main import app
 from academious.auth import current_active_user, current_verified_user
-from academious.db.models import RankerWeight, RecommendationEvent, SavedPaper, User
+from academious.db.models import Paper, RankerWeight, RecommendationEvent, SavedPaper, User
 from tests.factories import make_paper
 
 pytestmark = pytest.mark.db
@@ -130,3 +132,26 @@ def test_unknown_papers_are_rejected_before_the_foreign_key_fails(client) -> Non
     )
 
     assert response.status_code == 404
+
+
+def test_deleting_an_account_removes_everything_the_reader_owned(
+    client, session, user, engine
+) -> None:
+    """The cookie is checked in a session of its own, so the user arrives here
+    attached to that one. Deleting it directly fails, and only in production."""
+    paper = make_paper(session, "Kept paper", abstract="Text")
+    session.add(SavedPaper(user_id=user.id, paper_id=paper.id, created_at=datetime.now(UTC)))
+    session.commit()
+
+    with Session(engine) as signed_in:
+        loaded = signed_in.get(User, user.id)
+        app.dependency_overrides[current_active_user] = lambda: loaded
+        response = client.delete("/me/account")
+        assert response.status_code == 204
+    session.commit()
+    session.expire_all()
+
+    assert session.scalar(select(func.count()).select_from(SavedPaper)) == 0
+    assert session.scalar(select(func.count()).select_from(User)) == 0
+    # Papers belong to nobody.
+    assert session.get(Paper, paper.id) is not None
