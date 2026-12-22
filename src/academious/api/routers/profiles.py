@@ -32,18 +32,17 @@ from collections.abc import Mapping
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from academious.api import repository
 from academious.api import schemas_profiles as wire
 from academious.api.concurrency import search_gate
 from academious.api.dependencies import get_retrieval_service, get_session
+from academious.api.drafts import draft_from, draft_to
 from academious.api.limits import limiter, search_limit
 from academious.api.routers.papers import _summary
 from academious.core.clock import utcnow
 from academious.core.logging import get_logger
-from academious.db.models import RankerWeight
 from academious.onboarding import PROFILE_SCHEMA_VERSION
 from academious.onboarding.builder import BuildError, BuildResult, ProfileBuilder
 from academious.onboarding.corpus import DatabasePapers
@@ -54,13 +53,8 @@ from academious.onboarding.draft import (
     MAX_INTEREST_CHARS,
     MAX_NEGATIVE_INTERESTS,
     MAX_TEXT_INTERESTS,
-    DiscoveryChoices,
     DraftIssue,
-    ExamplePaper,
-    NegativeInterest,
-    NegativePaper,
     ProfileDraft,
-    TextInterest,
 )
 from academious.onboarding.levels import (
     AVOIDANCE_LABEL,
@@ -73,23 +67,9 @@ from academious.onboarding.levels import (
 )
 from academious.onboarding.refine import Refinement, apply_all
 from academious.onboarding.summary import ProfileSummary, summarise
-from academious.personalise.account_sources import (
-    AccountFacts,
-    CollaborativeSource,
-    SequentialSource,
-)
-from academious.personalise.candidates import CandidateBudget, CandidateSource
-from academious.personalise.feed import FeedConfig, FeedResult, build_feed
-from academious.personalise.pgvector import (
-    AdjacentInterestSource,
-    DatabaseFacts,
-    ExactFieldSource,
-    InterestScan,
-    SemanticInterestSource,
-)
+from academious.personalise.corpus_feed import corpus_feed
+from academious.personalise.feed import FeedResult
 from academious.personalise.profile import MAX_INTERESTS, InterestKind, Polarity
-from academious.personalise.ranking import DeterministicRanker, Weights, weights_for
-from academious.personalise.rerank import DiversityPolicy
 from academious.retrieval.service import RetrievalService
 
 router = APIRouter(prefix="/profiles", tags=["profiles"])
@@ -156,7 +136,7 @@ def preview(
     session: Annotated[Session, Depends(get_session)],
     service: Annotated[RetrievalService, Depends(get_retrieval_service)],
 ) -> wire.ProfileResponse:
-    return _respond(session, service, _draft_from(body.draft), limit=body.limit)
+    return _respond(session, service, draft_from(body.draft), limit=body.limit)
 
 
 @router.post(
@@ -183,7 +163,7 @@ def refine(
     service: Annotated[RetrievalService, Depends(get_retrieval_service)],
 ) -> wire.ProfileResponse:
     corrected = apply_all(
-        _draft_from(body.draft),
+        draft_from(body.draft),
         [
             Refinement(
                 action=item.action,
@@ -255,7 +235,7 @@ def _respond(
     )
 
     return wire.ProfileResponse(
-        draft=_draft_to(built.draft),
+        draft=draft_to(built.draft),
         profile=_profile_out(built, summary, service.model_key),
         summary=_summary_out(summary),
         preview=items,
@@ -272,65 +252,14 @@ def _feed(
     limit: int,
     user_id: uuid.UUID | None = None,
 ) -> FeedResult:
-    today = utcnow().date()
-    preferences = built.profile.preferences
-    # One pass over the embeddings serves both the semantic and the adjacent
-    # source; see InterestScan for what two passes cost.
-    scan = InterestScan(
-        session=session, model_key=service.model_key, limit=PREVIEW_BUDGET, today=today
-    )
-    sources: list[CandidateSource] = [
-        SemanticInterestSource(
-            session=session, model_key=service.model_key, today=today, scan=scan
-        ),
-        ExactFieldSource(session=session, today=today),
-    ]
-    if user_id is not None:
-        sources.extend(
-            [
-                SequentialSource(session=session, user_id=user_id),
-                CollaborativeSource(session=session, user_id=user_id),
-            ]
-        )
-    # Last, so it spends what the earlier sources left rather than competing
-    # with established and behavioural signals for the budget.
-    sources.append(
-        AdjacentInterestSource(session=session, model_key=service.model_key, today=today, scan=scan)
-    )
-    base_facts = DatabaseFacts(session, service.model_key)
-    facts = (
-        AccountFacts(base=base_facts, session=session, user_id=user_id, now=utcnow())
-        if user_id is not None
-        else base_facts
-    )
-    base_weights = weights_for(preferences)
-    learned = (
-        {
-            row.feature_name: min(
-                2.0, max(0.0, base_weights.values[row.feature_name] + row.weight)
-            )
-            for row in session.scalars(
-                select(RankerWeight).where(RankerWeight.user_id == user_id)
-            ).all()
-            if row.feature_name in base_weights.values
-        }
-        if user_id is not None
-        else {}
-    )
-    ranker_weights = Weights({**base_weights.values, **learned}) if learned else base_weights
-    return build_feed(
+    return corpus_feed(
+        session,
+        service.model_key,
         built.encoded,
-        sources,
-        facts,
-        today=today,
-        config=FeedConfig(
-            limit=limit,
-            budget=CandidateBudget(total=PREVIEW_BUDGET, exploration_share=preferences.exploration),
-            diversity=DiversityPolicy(exploration_share=preferences.exploration),
-        ),
-        # The reader's appetite for new work, translated where weights are
-        # understood rather than here.
-        ranker=DeterministicRanker(weights=ranker_weights),
+        limit=limit,
+        budget=PREVIEW_BUDGET,
+        now=utcnow(),
+        user_id=user_id,
     )
 
 
@@ -358,82 +287,6 @@ def _items(session: Session, feed: FeedResult) -> list[wire.PreviewItemOut]:
 
 
 # --- projections --------------------------------------------------------------
-
-
-def _draft_from(body: wire.DraftIn) -> ProfileDraft:
-    return ProfileDraft(
-        fields=tuple(body.fields),
-        interests=tuple(
-            TextInterest(
-                text=item.text,
-                importance=item.importance,
-                horizon=item.horizon,
-                label=item.label,
-            )
-            for item in body.interests
-        ),
-        example_papers=tuple(
-            ExamplePaper(
-                paper_id=item.paper_id,
-                importance=item.importance,
-                horizon=item.horizon,
-                label=item.label,
-            )
-            for item in body.example_papers
-        ),
-        negatives=tuple(
-            NegativeInterest(text=item.text, strength=item.strength, label=item.label)
-            for item in body.negatives
-        ),
-        negative_papers=tuple(
-            NegativePaper(paper_id=item.paper_id, strength=item.strength, label=item.label)
-            for item in body.negative_papers
-        ),
-        blocked_topics=tuple(body.blocked_topics),
-        discovery=DiscoveryChoices(
-            freshness=body.discovery.freshness,
-            exploration=body.discovery.exploration,
-            publication=body.discovery.publication,
-        ),
-    )
-
-
-def _draft_to(draft: ProfileDraft) -> wire.DraftIn:
-    return wire.DraftIn(
-        fields=list(draft.fields),
-        interests=[
-            wire.InterestIn(
-                text=item.text,
-                importance=item.importance,
-                horizon=item.horizon,
-                label=item.label,
-            )
-            for item in draft.interests
-        ],
-        example_papers=[
-            wire.ExamplePaperIn(
-                paper_id=item.paper_id,
-                importance=item.importance,
-                horizon=item.horizon,
-                label=item.label,
-            )
-            for item in draft.example_papers
-        ],
-        negatives=[
-            wire.NegativeIn(text=item.text, strength=item.strength, label=item.label)
-            for item in draft.negatives
-        ],
-        negative_papers=[
-            wire.NegativePaperIn(paper_id=item.paper_id, strength=item.strength, label=item.label)
-            for item in draft.negative_papers
-        ],
-        blocked_topics=list(draft.blocked_topics),
-        discovery=wire.DiscoveryIn(
-            freshness=draft.discovery.freshness,
-            exploration=draft.discovery.exploration,
-            publication=draft.discovery.publication,
-        ),
-    )
 
 
 def _profile_out(built: BuildResult, summary: ProfileSummary, model_key: str) -> wire.ProfileOut:

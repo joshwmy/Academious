@@ -13,19 +13,18 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from academious.api import repository
-from academious.api import schemas as public
 from academious.api import schemas_profiles as wire
 from academious.api.dependencies import get_retrieval_service, get_session
+from academious.api.drafts import draft_from, draft_to
 from academious.api.routers.papers import _summary
 from academious.api.routers.profiles import (
-    _draft_from,
-    _draft_to,
     _feed,
     _issue,
     _items,
     _profile_out,
     _summary_out,
 )
+from academious.api.schemas_mixes import SavedImportIn, SavedPaperOut, SaveIn
 from academious.auth import current_active_user, current_verified_user
 from academious.core.clock import utcnow
 from academious.core.config import get_settings
@@ -64,6 +63,7 @@ class EventIn(BaseModel):
         "not_interested",
         "dismiss",
         "block_topic",
+        "clear_feedback",
     ]
     paper_id: uuid.UUID
     occurred_at: datetime
@@ -104,7 +104,7 @@ def put_profile(
     user: Annotated[User, Depends(current_verified_user)],
     session: Annotated[Session, Depends(get_session)],
 ) -> wire.DraftIn:
-    normalised = _draft_to(_draft_from(body))
+    normalised = draft_to(draft_from(body))
     stored = session.get(UserResearchProfile, user.id)
     values = normalised.model_dump(mode="json")
     if stored is None:
@@ -131,7 +131,7 @@ def feed(
     stored = session.get(UserResearchProfile, user.id)
     if stored is None:
         raise HTTPException(status_code=409, detail="Create a research profile first.")
-    draft = _draft_from(wire.DraftIn.model_validate(stored.draft))
+    draft = draft_from(wire.DraftIn.model_validate(stored.draft))
     builder = ProfileBuilder(
         encode=lambda texts: list(service.backend.encode_queries(list(texts)).vectors),
         papers=DatabasePapers(session, service.model_key),
@@ -168,7 +168,7 @@ def feed(
     return AccountFeedOut(
         feed_session_id=feed_session_id,
         result=wire.ProfileResponse(
-            draft=_draft_to(built.draft),
+            draft=draft_to(built.draft),
             profile=_profile_out(built, summary, service.model_key),
             summary=_summary_out(summary),
             preview=_items(session, ranked),
@@ -225,7 +225,10 @@ def interactions(
         if inserted is None:
             duplicates += 1
             continue
-        _learn(session, user.id, event_type, snapshot, now)
+        if item.type == "clear_feedback":
+            _unlearn(session, user.id, item.paper_id, item.session_id, item.event_id, now)
+        else:
+            _learn(session, user.id, event_type, snapshot, now)
         if event_type == "save":
             session.execute(
                 pg_insert(SavedPaper)
@@ -238,18 +241,57 @@ def interactions(
     return EventBatchOut(accepted=accepted, duplicates=duplicates)
 
 
-@router.get("/saved-papers", response_model=list[public.PaperSummary])
+@router.get("/saved-papers", response_model=list[SavedPaperOut])
 def saved_papers(
     user: Annotated[User, Depends(current_verified_user)],
     session: Annotated[Session, Depends(get_session)],
-) -> list[public.PaperSummary]:
-    ids = session.scalars(
-        select(SavedPaper.paper_id)
+) -> list[SavedPaperOut]:
+    rows = session.scalars(
+        select(SavedPaper)
         .where(SavedPaper.user_id == user.id)
         .order_by(SavedPaper.created_at.desc())
     ).all()
-    summaries = repository.summaries_for_ids(session, ids)
-    return [_summary(summaries[paper_id]) for paper_id in ids if paper_id in summaries]
+    summaries = repository.summaries_for_ids(session, [row.paper_id for row in rows])
+    return [
+        SavedPaperOut(
+            paper=_summary(summaries[row.paper_id]),
+            saved_at=row.created_at,
+            read=row.read_at is not None,
+        )
+        for row in rows
+        if row.paper_id in summaries
+    ]
+
+
+@router.put("/saved-papers/{paper_id}", status_code=status.HTTP_204_NO_CONTENT)
+def put_saved_paper(
+    paper_id: uuid.UUID,
+    body: SaveIn,
+    user: Annotated[User, Depends(current_verified_user)],
+    session: Annotated[Session, Depends(get_session)],
+) -> Response:
+    """Save a paper, or move one between *not read yet* and *read*."""
+    if session.scalar(select(Paper.id).where(Paper.id == paper_id)) is None:
+        raise HTTPException(status_code=404, detail="Unknown paper.")
+    _keep(session, user.id, {paper_id: body.read}, overwrite=True)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/saved-papers/import", status_code=status.HTTP_204_NO_CONTENT)
+def import_saved_papers(
+    body: SavedImportIn,
+    user: Annotated[User, Depends(current_verified_user)],
+    session: Annotated[Session, Depends(get_session)],
+) -> Response:
+    """Bring in what a reader saved on a device before they had an account.
+
+    Adds and never removes or changes: a paper already here keeps its state, and
+    one that has left the corpus is skipped rather than failing the rest.
+    """
+    wanted = {paper.paper_id: paper.read for paper in body.papers}
+    known = set(session.scalars(select(Paper.id).where(Paper.id.in_(wanted))))
+    _keep(session, user.id, {pid: read for pid, read in wanted.items() if pid in known})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/saved-papers/{paper_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -272,6 +314,39 @@ def delete_account(
     """Delete identity and all reader-owned state through database cascades."""
     session.delete(user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _keep(
+    session: Session,
+    user_id: uuid.UUID,
+    papers: dict[uuid.UUID, bool],
+    *,
+    overwrite: bool = False,
+) -> None:
+    if not papers:
+        return
+    now = utcnow()
+    # A microsecond apart, first one newest, so a list imported in one go comes
+    # back in the order the reader had it.
+    statement = pg_insert(SavedPaper).values(
+        [
+            {
+                "user_id": user_id,
+                "paper_id": paper_id,
+                "created_at": now - timedelta(microseconds=offset),
+                "read_at": now if read else None,
+            }
+            for offset, (paper_id, read) in enumerate(papers.items())
+        ]
+    )
+    keys = [SavedPaper.user_id, SavedPaper.paper_id]
+    session.execute(
+        statement.on_conflict_do_update(
+            index_elements=keys, set_={"read_at": statement.excluded.read_at}
+        )
+        if overwrite
+        else statement.on_conflict_do_nothing(index_elements=keys)
+    )
 
 
 def _issued_snapshot(
@@ -304,7 +379,51 @@ def _learn(
     event_type = EventType(raw_event_type)
     if event_type not in STRONG_POSITIVE and event_type not in STRONG_NEGATIVE:
         return
-    direction = 1.0 if event_type in STRONG_POSITIVE else -1.0
+    _nudge(session, user_id, snapshot, 1.0 if event_type in STRONG_POSITIVE else -1.0, now)
+
+
+def _unlearn(
+    session: Session,
+    user_id: uuid.UUID,
+    paper_id: uuid.UUID,
+    session_id: str | None,
+    clearing: uuid.UUID,
+    now: datetime,
+) -> None:
+    """Undo what the answer now being taken back had taught.
+
+    Only the latest answer, and only if it was one: clearing twice, or clearing
+    something never answered, has nothing to undo.
+    """
+    previous = session.execute(
+        select(RecommendationEvent.event_type, RecommendationEvent.feature_snapshot)
+        .where(
+            RecommendationEvent.user_id == user_id,
+            RecommendationEvent.paper_id == paper_id,
+            RecommendationEvent.session_id == session_id,
+            RecommendationEvent.id != clearing,
+            RecommendationEvent.event_type.in_(
+                [EventType.MORE_LIKE_THIS, EventType.LESS_LIKE_THIS, EventType.CLEAR_FEEDBACK]
+            ),
+        )
+        .order_by(RecommendationEvent.occurred_at.desc(), RecommendationEvent.received_at.desc())
+        .limit(1)
+    ).first()
+    if previous is None or previous.feature_snapshot is None:
+        return
+    if previous.event_type == EventType.CLEAR_FEEDBACK:
+        return
+    direction = -1.0 if previous.event_type == EventType.MORE_LIKE_THIS else 1.0
+    _nudge(session, user_id, previous.feature_snapshot, direction, now)
+
+
+def _nudge(
+    session: Session,
+    user_id: uuid.UUID,
+    snapshot: dict[str, float],
+    direction: float,
+    now: datetime,
+) -> None:
     for name, value in snapshot.items():
         if name not in FEATURE_SPECS or not 0.0 <= value <= 1.0:
             continue

@@ -10,6 +10,7 @@ from academious.db.models.account import (
     UserResearchProfile,
 )
 from academious.db.models.embedding import EMBEDDING_DIM, PaperEmbedding
+from academious.db.models.mix import Mix, MixEmailState, MixPaper, MixProgress
 from academious.db.models.ops import (
     IngestionRun,
     Job,
@@ -44,6 +45,10 @@ __all__ = [
     "IngestionRun",
     "Job",
     "JobStatus",
+    "Mix",
+    "MixEmailState",
+    "MixPaper",
+    "MixProgress",
     "OaLocation",
     "OaVersion",
     "Paper",

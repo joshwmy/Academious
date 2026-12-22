@@ -84,6 +84,10 @@ class EventType(StrEnum):
     LESS_LIKE_THIS = "less_like_this"
     BLOCK_TOPIC = "block_topic"
 
+    # Taking an answer back. Carries no opinion of its own: it says the last
+    # *more* or *less* about this paper no longer stands.
+    CLEAR_FEEDBACK = "clear_feedback"
+
 
 WEAK_POSITIVE = frozenset({EventType.OPEN, EventType.ABSTRACT_EXPAND, EventType.OUTBOUND_CLICK})
 STRONG_POSITIVE = frozenset({EventType.SAVE, EventType.FOLLOW_FROM_ITEM, EventType.MORE_LIKE_THIS})
@@ -107,6 +111,7 @@ SIGNAL_STRENGTH: Mapping[EventType, float] = {
     EventType.NOT_RELEVANT: -0.70,
     EventType.LESS_LIKE_THIS: -0.50,
     EventType.BLOCK_TOPIC: -1.00,
+    EventType.CLEAR_FEEDBACK: 0.0,
 }
 
 

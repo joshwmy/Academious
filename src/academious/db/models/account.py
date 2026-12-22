@@ -29,6 +29,11 @@ class User(SQLAlchemyBaseUserTableUUID, TimestampMixin, Base):
     )
     consent_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
     consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: "Email me each new mix". Off unless the reader turns it on: agreeing to
+    #: have papers picked for you is not agreeing to be written to.
+    mix_email: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
 
 class AccessToken(SQLAlchemyBaseAccessTokenTableUUID, Base):
@@ -61,6 +66,7 @@ class SavedPaper(Base):
         UUID(as_uuid=True), ForeignKey("paper.id", ondelete="CASCADE"), primary_key=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class RecommendationEvent(Base):

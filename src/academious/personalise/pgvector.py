@@ -54,7 +54,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import numpy as np
@@ -107,6 +107,10 @@ class InterestScan:
     today: date | None = None
     floor: float = ADJACENCY_FLOOR
     ceiling: float = ADJACENCY_CEILING
+    #: Only papers whose vector was first written after this moment - what a
+    #: mix means by "new since the last one". `paper_embedding.created_at`
+    #: survives a re-embedding, so an edited abstract does not count as news.
+    arrived_after: datetime | None = None
     _profile: EncodedProfile | None = None
     _top: list[Any] = field(default_factory=list)
     _band: list[tuple[uuid.UUID, float]] = field(default_factory=list)
@@ -149,6 +153,8 @@ class InterestScan:
             today=self.today,
             peer_reviewed_only=profile.profile.require_peer_reviewed,
         )
+        if self.arrived_after is not None:
+            scored_select = scored_select.where(PaperEmbedding.created_at > self.arrived_after)
         # MATERIALIZED, or PostgreSQL may inline the CTE into both branches and
         # scan twice - the very thing this class exists to stop.
         scored = scored_select.cte("scored").prefix_with("MATERIALIZED")
@@ -261,7 +267,7 @@ class SemanticInterestSource:
         if cutoff is not None:
             statement = statement.where(Paper.feed_date >= cutoff)
         if peer_reviewed_only:
-            # Applied here as well as in `feed._apply_hard_filters`, which is
+            # Applied here as well as in `feed.apply_hard_filters`, which is
             # duplication with a purpose: filtering after generation spends the
             # candidate budget on papers about to be discarded, and a reader who
             # asked for peer-reviewed work only would get a thin feed built from
@@ -370,6 +376,8 @@ class ExactFieldSource:
     name: str = "field"
     window_days: int | None = DEFAULT_WINDOW_DAYS
     today: date | None = None
+    #: Only papers added to the corpus after this moment.
+    arrived_after: datetime | None = None
 
     def generate(self, profile: EncodedProfile, *, budget: int) -> Iterable[Candidate]:
         followed = profile.profile.values_of(InterestKind.FIELD)
@@ -396,6 +404,8 @@ class ExactFieldSource:
         if self.window_days is not None:
             cutoff = (self.today or date.today()) - timedelta(days=self.window_days)
             statement = statement.where(Paper.feed_date >= cutoff)
+        if self.arrived_after is not None:
+            statement = statement.where(Paper.created_at > self.arrived_after)
 
         candidates: list[Candidate] = []
         for paper_id, fields in self.session.execute(statement).all():

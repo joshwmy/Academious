@@ -12,7 +12,7 @@ asserts that the ranking understood anything.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -29,7 +29,9 @@ from tests.factories import make_paper
 pytestmark = pytest.mark.db
 
 PROFILE = HASHING_AUTO
-RECENT = date(2026, 8, 20)
+# Relative, because the feed looks at the last 90 days of a real clock: a fixed
+# date passes until the day it falls out of the window.
+RECENT = datetime.now(UTC).date() - timedelta(days=8)
 
 CS_TOPIC = {
     "scheme": "openalex",

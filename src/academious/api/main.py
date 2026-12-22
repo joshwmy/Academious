@@ -26,7 +26,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from academious.api import errors
 from academious.api.limits import limiter
 from academious.api.middleware import CookieOriginMiddleware, SecurityHeadersMiddleware
-from academious.api.routers import account, health, papers, profiles, search
+from academious.api.routers import account, health, mixes, papers, profiles, search
 from academious.auth import UserCreate, UserRead, UserUpdate, auth_backend, fastapi_users
 from academious.core.config import get_settings
 from academious.core.logging import configure_logging, get_logger
@@ -109,6 +109,13 @@ def create_app() -> FastAPI:
                 ),
             },
             {
+                "name": "mixes",
+                "description": (
+                    "Short sets of papers worth reading. The first is available to anyone; "
+                    "the rest are stored for a verified reader."
+                ),
+            },
+            {
                 "name": "ops",
                 "description": "Operational health and metrics. Restrict at the proxy.",
             },
@@ -155,6 +162,7 @@ def create_app() -> FastAPI:
     app.include_router(fastapi_users.get_reset_password_router(), prefix="/auth")
     app.include_router(fastapi_users.get_users_router(UserRead, UserUpdate), prefix="/users")
     app.include_router(account.router)
+    app.include_router(mixes.router)
     return app
 
 

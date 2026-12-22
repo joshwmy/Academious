@@ -145,6 +145,27 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_starttls: bool = True
 
+    # --- Mixes --------------------------------------------------------------
+    # What "worth your time" means, as raw cosine to the interest that matched.
+    # Two numbers because the model scores two kinds of pair on two scales: a
+    # paper sits closer to another paper than it does to a phrase about the
+    # same subject. See "The mix cut-off" in docs/evaluation.md for where these
+    # come from and how to move them.
+    mix_min_similarity_topic: float = Field(default=0.80, ge=0.0, le=1.0)
+    mix_min_similarity_paper: float = Field(default=0.90, ge=0.0, le=1.0)
+    # How far below the line the one "outside your interests" paper may sit.
+    mix_outside_band: float = Field(default=0.04, ge=0.0, le=1.0)
+    mix_min_papers: int = Field(default=3, ge=1, le=10)
+    mix_max_papers: int = Field(default=6, ge=1, le=20)
+    # After this long without a mix, send whatever has been found.
+    mix_max_wait_days: int = Field(default=14, ge=1)
+    # Never two mixes closer together than this, however busy the field.
+    mix_min_gap_hours: int = Field(default=20, ge=0)
+    # The address readers' mail programs call to stop mix emails in one click,
+    # e.g. https://api.academious.org. Empty leaves that header out; the link in
+    # the email itself always works.
+    public_api_url: str = ""
+
     http_timeout_seconds: float = 30.0
     http_max_attempts: int = 5
 
