@@ -1,21 +1,16 @@
 .logo {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-decoration: none;
 }
-
-.logo-mark {
-  display: block;
-  flex: none;
-  border-radius: 0.45rem;
-  box-shadow: 0 3px 10px -6px color-mix(in oklch, var(--accent) 75%, transparent);
-}
-
-.logo__word {
-  color: var(--text);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.035em;
-  line-height: 1;
-  text-transform: lowercase;
-}
+.logo:hover { color: var(--ink); }
+.logo__mark { fill: var(--violet); }
+.logo--dark,
+.logo--dark:hover { color: #fff; }
+.logo--dark .logo__mark { fill: #6a5fd6; }

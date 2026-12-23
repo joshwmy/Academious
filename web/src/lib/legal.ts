@@ -6,8 +6,8 @@
  * version stored with an account names the policy the reader agreed to.
  */
 
-export const LEGAL_VERSION = "2026-10-10";
-export const LEGAL_UPDATED = "10 October 2026";
+export const LEGAL_VERSION = "2026-12-22";
+export const LEGAL_UPDATED = "22 December 2026";
 export const OPERATOR = "Joshua Wang";
 export const OPERATOR_COUNTRY = "Mauritius";
 export const CONTACT_EMAIL = "hello@academious.org";

@@ -146,7 +146,7 @@ def build_feed(
     engine = ranker or DeterministicRanker()
 
     pool = gather(sources, profile, budget=settings.budget)
-    allowed, blocked = _apply_hard_filters(pool, profile, facts_for)
+    allowed, blocked = apply_hard_filters(pool, profile, facts_for)
 
     facts = facts_for([candidate.paper_id for candidate in allowed])
     vectors = []
@@ -206,7 +206,7 @@ def build_feed(
     )
 
 
-def _apply_hard_filters(
+def apply_hard_filters(
     pool: CandidatePool, profile: EncodedProfile, facts_for: FactsProvider
 ) -> tuple[list[Candidate], int]:
     """Remove blocked papers. Exclusion is not a low score.

@@ -1,109 +1,41 @@
 :root {
-  /* Inter is bundled (see main.tsx), so every platform gets the same face; the
-     system stack only shows for the moment before the font file arrives. */
-  --font-sans: "Inter Variable", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-serif: var(--font-sans);
-  --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  /* Bundled with the site (see main.tsx); the system face only shows for the
+     moment before the file arrives. */
+  --font: "Figtree Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
 
-  --text-2xs: 0.6875rem;
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.9375rem;
-  --text-md: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
-  --text-3xl: 2.25rem;
+  --ink: #1d1a2e;
+  --muted: #5d586f;
+  --line: #e6e4ef;
+  --paper: #ffffff;
+  --panel: #f7f6fc;
 
-  --leading-tight: 1.2;
-  --leading-snug: 1.4;
-  --leading-normal: 1.55;
-  --leading-relaxed: 1.7;
+  --violet: #5a50c2;
+  --violet-deep: #3f3699;
+  --violet-line: #8e86c9;
+  --lavender: #eceafb;
+  --lavender-strong: #d9d5fb;
+  --night: #2b2459;
+  --yellow: #ffd36b;
+  --red: #9f1d35;
+  --red-soft: #fbe9ec;
+  --leaf: #1f7a57;
+  --leaf-soft: #cfebdd;
 
-  --weight-normal: 400;
-  --weight-medium: 500;
-  --weight-semibold: 600;
-  --weight-bold: 700;
+  /* Edges a reader has to find to use the control: 3:1 or better on white. */
+  --field-line: #8b86a3;
+  --dash: #b9b4d6;
+  --focus: #6a5fd6;
 
-  --tracking-tight: -0.025em;
-  --tracking-wide: 0.055em;
-  --measure-prose: 68ch;
-  --measure-lead: 56ch;
-
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2rem;
-  --space-7: 3rem;
-  --space-8: 4rem;
-
-  --radius-xs: 0.25rem;
-  --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
-  --radius-pill: 999px;
-  --border-width: 1px;
-
-  --canvas: oklch(0.978 0.006 285);
-  --surface: oklch(0.997 0.002 285);
-  --surface-subtle: oklch(0.965 0.01 285);
-  --surface-inset: oklch(0.925 0.015 285);
-  --surface-raised: oklch(0.997 0.002 285);
-  --surface-glass: oklch(0.997 0.002 285 / 94%);
-
-  --border: oklch(0.9 0.012 285);
-  --border-strong: oklch(0.82 0.018 285);
-
-  --text: oklch(0.22 0.025 275);
-  --text-secondary: oklch(0.43 0.022 275);
-  --text-muted: oklch(0.56 0.018 275);
-
-  --accent: oklch(0.58 0.145 285);
-  --accent-hover: oklch(0.5 0.155 285);
-  --accent-soft: oklch(0.95 0.035 285);
-  --accent-contrast: oklch(0.99 0.005 285);
-  --focus-ring: oklch(0.58 0.145 285);
-
-  --danger: oklch(0.48 0.15 28);
-  --danger-surface: oklch(0.96 0.025 28);
-  --danger-border: oklch(0.8 0.06 28);
-  --warning: oklch(0.48 0.1 75);
-  --warning-surface: oklch(0.965 0.035 75);
-  --warning-border: oklch(0.82 0.06 75);
-  --success: oklch(0.43 0.1 155);
-  --success-surface: oklch(0.96 0.028 155);
-  --success-border: oklch(0.8 0.05 155);
-  --repository: oklch(0.5 0.12 285);
-  --repository-surface: oklch(0.95 0.035 285);
-  --repository-border: oklch(0.84 0.045 285);
-
-  --shadow-sm: 0 1px 2px oklch(0.24 0.03 275 / 5%);
-  --shadow-md: 0 12px 34px -24px oklch(0.24 0.03 275 / 22%);
-
-  --content-width: 64rem;
-  --content-width-narrow: 46rem;
-  --sidebar-width: 15rem;
-  --toolbar-height: 4.75rem;
-
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-fast: 140ms var(--ease-out);
-  --transition-base: 220ms var(--ease-out);
+  --edge: clamp(20px, 5vw, 72px);
+  --radius: 14px;
+  --radius-field: 12px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --tabs-height: 0px;
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (max-width: 760px) {
   :root {
-    --transition-fast: 0ms;
-    --transition-base: 0ms;
-  }
-
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+    --edge: 20px;
+    --tabs-height: calc(66px + env(safe-area-inset-bottom));
   }
 }

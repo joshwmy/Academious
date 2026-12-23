@@ -257,6 +257,7 @@ the two is the quickest way to notice.
 |---|---|---|
 | `harvest --source all` | hourly, `:10` | Incremental and cursor-resumable; a missed run costs freshness, not data |
 | `embed` | every 30 min | Drains whatever the harvest added, ~1 paper/second |
+| `mixes` | 06:50 to 21:50, every 3 h | Sends a mix once three papers are found, or after two weeks. Runs in the day because it also sends the email |
 | `link-publications` | 02:30 | Off-peak; the preprint→published map |
 | `retractions` | 03:45 | Off-peak; ~66 MB download |
 
@@ -361,7 +362,8 @@ database password, the backup encryption public key, and the SMTP or Resend key.
 
 ## Outbound mail
 
-Verification and password-reset links go out through Resend over SMTP. Production
+Verification and password-reset links, and the "your mix is ready" emails, go
+out through Resend over SMTP. Production
 startup refuses an empty `ACADEMIOUS_SMTP_HOST` or `ACADEMIOUS_SMTP_FROM`, but it
 does not check that the host is reachable - a wrong value fails per request,
 as a 500 from `/auth/request-verify-token` and `/auth/forgot-password`.
@@ -507,6 +509,19 @@ firewall to fall back on, and ufw does not cover published Docker ports, so the
 `.env.example`. `ACADEMIOUS_TRUSTED_PROXY_COUNT=1` is the one that is silently
 wrong at its default: at 0 every request appears to originate from Caddy, so all
 clients share a single rate-limit bucket.
+
+### Deploying mixes (migration 0007)
+
+Once, on the server, after pulling:
+
+1. Set `ACADEMIOUS_RECOMMENDATION_CONSENT_VERSION=2026-12-22` in `.env`, to match
+   the privacy policy the website now shows.
+2. `docker compose run --rm api alembic upgrade head`, then rebuild and restart
+   the API. `GET /me/saved-papers` changed shape, so the website and the API have
+   to go out together; in between, signed-in readers see saved papers fail to load.
+3. `crontab deploy/crontab` to add the `mixes` entry.
+4. Make the first mixes for existing accounts without emailing anyone:
+   `docker compose run --rm worker python -m academious.workers mixes --no-email`.
 
 ### First deploy
 

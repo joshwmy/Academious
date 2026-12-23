@@ -289,9 +289,15 @@ def extract(
     profile: EncodedProfile,
     *,
     today: date,
+    band: tuple[float, float] = (COSINE_FLOOR, COSINE_CEILING),
 ) -> FeatureVector:
-    """Turn one candidate, plus what we know about it, into named features."""
-    long_affinity, short_affinity, matched = _affinities(facts.vector, profile)
+    """Turn one candidate, plus what we know about it, into named features.
+
+    `band` is the range of similarities to spread over [0, 1]. It has to match
+    the vectors: a mix compares vectors with their average taken off, and those
+    sit in a different range.
+    """
+    long_affinity, short_affinity, matched = _affinities(facts.vector, profile, band)
 
     has_short_term = any(i.horizon is Horizon.SHORT for i in profile.positive)
     if has_short_term:
@@ -312,7 +318,7 @@ def extract(
         "affinity_long": long_affinity,
         "affinity_short": short_affinity,
         "interest_emphasis": _emphasis(matched, profile),
-        "negative_affinity": _negative_affinity(facts.vector, profile),
+        "negative_affinity": _negative_affinity(facts.vector, profile, band),
         "topic_affinity": _share(facts.topic_ids, followed_topics),
         "field_affinity": _hit(facts.field_slugs, followed_fields),
         "author_affinity": _hit(facts.author_ids, followed_authors),
@@ -335,7 +341,7 @@ def extract(
 
 
 def _affinities(
-    vector: np.ndarray | None, profile: EncodedProfile
+    vector: np.ndarray | None, profile: EncodedProfile, band: tuple[float, float]
 ) -> tuple[float, float, Interest | None]:
     """Best long- and short-horizon match, and the interest that won overall.
 
@@ -353,7 +359,7 @@ def _affinities(
     long_best = 0.0
     short_best = 0.0
     for index, interest in enumerate(profile.positive):
-        scaled = _rescale(float(similarities[index]))
+        scaled = _rescale(float(similarities[index]), band)
         if interest.horizon is Horizon.SHORT:
             short_best = max(short_best, scaled)
         else:
@@ -377,11 +383,13 @@ def _emphasis(matched: Interest | None, profile: EncodedProfile) -> float:
     return _clamp(matched.effective_weight / heaviest)
 
 
-def _negative_affinity(vector: np.ndarray | None, profile: EncodedProfile) -> float:
+def _negative_affinity(
+    vector: np.ndarray | None, profile: EncodedProfile, band: tuple[float, float]
+) -> float:
     if vector is None or len(profile.negative) == 0:
         return 0.0
     similarities = profile.negative_vectors @ np.asarray(vector, dtype=np.float32)
-    return _rescale(float(np.max(similarities)))
+    return _rescale(float(np.max(similarities)), band)
 
 
 def _share(present: frozenset[str], followed: frozenset[str]) -> float:
@@ -448,8 +456,9 @@ def _seen_fatigue(seen_days_ago: float | None) -> float:
     return _clamp(1.0 - seen_days_ago / SEEN_DECAY_DAYS)
 
 
-def _rescale(cosine: float) -> float:
-    return _clamp((cosine - COSINE_FLOOR) / (COSINE_CEILING - COSINE_FLOOR))
+def _rescale(cosine: float, band: tuple[float, float]) -> float:
+    floor, ceiling = band
+    return _clamp((cosine - floor) / (ceiling - floor))
 
 
 def _clamp(value: float) -> float:

@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-import smtplib
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
-from email.message import EmailMessage
 from functools import lru_cache
 from typing import Annotated, Any, Literal
 
@@ -22,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from academious.core.config import get_settings
 from academious.db.models import AccessToken, User
+from academious.mail import mail_configured, send_mail
 
 
 class UserRead(schemas.BaseUser[uuid.UUID]):
@@ -29,15 +28,18 @@ class UserRead(schemas.BaseUser[uuid.UUID]):
     recommendation_data_consent: bool
     consent_version: str | None
     consented_at: datetime | None
+    mix_email: bool
 
 
 class UserCreate(schemas.BaseUserCreate):
     display_name: str = Field(min_length=1, max_length=120)
     recommendation_data_consent: Literal[True]
+    mix_email: bool = False
 
 
 class UserUpdate(schemas.BaseUserUpdate):
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    mix_email: bool | None = None
 
 
 @lru_cache(maxsize=1)
@@ -91,11 +93,11 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         self, user: User, token: str, request: Request | None = None
     ) -> None:
         settings = get_settings()
-        if not settings.smtp_host or not settings.smtp_from:
+        if not mail_configured():
             return
         verify_url = f"{settings.frontend_url.rstrip('/')}/verify?token={token}"
         await asyncio.to_thread(
-            _send_email,
+            _send_link,
             user.email,
             "Verify your Academious account",
             "Verify your Academious account to sync recommendations:",
@@ -106,11 +108,11 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         self, user: User, token: str, request: Request | None = None
     ) -> None:
         settings = get_settings()
-        if not settings.smtp_host or not settings.smtp_from:
+        if not mail_configured():
             return
         reset_url = f"{settings.frontend_url.rstrip('/')}/account?reset_token={token}"
         await asyncio.to_thread(
-            _send_email,
+            _send_link,
             user.email,
             "Reset your Academious password",
             "Use this link to choose a new Academious password:",
@@ -149,16 +151,9 @@ current_active_user = fastapi_users.current_user(active=True)
 current_optional_user = fastapi_users.current_user(optional=True, active=True)
 
 
-def _send_email(recipient: str, subject: str, introduction: str, action_url: str) -> None:
-    settings = get_settings()
-    message = EmailMessage()
-    message["From"] = settings.smtp_from
-    message["To"] = recipient
-    message["Subject"] = subject
-    message.set_content(f"{introduction}\n\n{action_url}\n\nThis link expires automatically.")
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as client:
-        if settings.smtp_starttls:
-            client.starttls()
-        if settings.smtp_username:
-            client.login(settings.smtp_username, settings.smtp_password)
-        client.send_message(message)
+def _send_link(recipient: str, subject: str, introduction: str, action_url: str) -> None:
+    send_mail(
+        recipient,
+        subject,
+        f"{introduction}\n\n{action_url}\n\nThis link expires automatically.",
+    )

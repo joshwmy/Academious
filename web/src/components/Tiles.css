@@ -1,0 +1,29 @@
+.tile { width: var(--tile, 68px); height: var(--tile, 68px); border-radius: 8px; background: var(--lavender); }
+.tile--waiting { background: #f0eef8; border-radius: 10px; }
+
+.cover { border-radius: var(--radius); overflow: hidden; }
+.cover svg { width: 100%; height: auto; }
+.cover__wide { display: none; }
+.cover__cell { transition: opacity 0.25s; }
+
+/* Pointing at a paper in the list picks its tile out on the cover. */
+.with-cover:has(.cover-list > li:is(:hover, :focus-within)) .cover__cell { opacity: 0.28; }
+.with-cover:has(.cover-list > li:nth-child(1):is(:hover, :focus-within)) .cover__cell:nth-of-type(1),
+.with-cover:has(.cover-list > li:nth-child(2):is(:hover, :focus-within)) .cover__cell:nth-of-type(2),
+.with-cover:has(.cover-list > li:nth-child(3):is(:hover, :focus-within)) .cover__cell:nth-of-type(3),
+.with-cover:has(.cover-list > li:nth-child(4):is(:hover, :focus-within)) .cover__cell:nth-of-type(4),
+.with-cover:has(.cover-list > li:nth-child(5):is(:hover, :focus-within)) .cover__cell:nth-of-type(5),
+.with-cover:has(.cover-list > li:nth-child(6):is(:hover, :focus-within)) .cover__cell:nth-of-type(6) { opacity: 1; }
+
+.ribbon { width: calc(var(--tiles) * 84px); height: auto; border-radius: 10px; }
+.slots { width: 100%; height: auto; }
+.slots__tile { opacity: 0; transform: scale(0.2) rotate(-90deg); transition: transform 0.5s var(--ease), opacity 0.3s; }
+.slots__tile--in { opacity: 1; transform: none; }
+.wall { width: 100%; height: 100%; }
+.strip { width: 100%; height: auto; }
+
+@media (max-width: 760px) {
+  .cover__tall { display: none; }
+  .cover__wide { display: block; }
+  .ribbon { width: min(100%, calc(var(--tiles) * 44px)); }
+}

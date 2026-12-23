@@ -6,7 +6,7 @@ import { App } from "./App";
 // Self-hosted: the font ships in the bundle from this origin, so there is still
 // no third-party font request. Each subset is gated by unicode-range, so a
 // reader only downloads the Latin file unless a title needs more.
-import "@fontsource-variable/inter";
+import "@fontsource-variable/figtree";
 import "./styles/global.css";
 
 const container = document.getElementById("root");

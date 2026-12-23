@@ -242,6 +242,52 @@ judged.
 
 ## 8. Measured results
 
+### Regraded on 2026-12-23
+
+**The tables further down were measured with grades that have since been
+replaced.** They stay as a record of what was decided at the time. Do not quote
+them.
+
+The first grades were given from titles, a few seconds each, and many did not hold
+up: a paper on load sensors for exoskeletons had the top grade for *cancer
+genomics machine learning*. At Joshua's request Claude graded all 208 pairs again
+from the title and abstract (15 had no abstract to be found). Each row keeps the
+first grade in its `note`, as `joshua: 3`.
+
+The two sets hardly agree: 85 of 208 the same, 69 apart by two or more, weighted
+kappa 0.08. The new ones are stricter, with 41 relevant papers where there were 75.
+A topic with several parts needs all of them for a 3 and most of them for a 2.
+
+| query | g0 | g1 | g2 | g3 | relevant (>= 2) |
+|---|---|---|---|---|---|
+| `bio-01` | 23 | 15 | 2 | 3 | 5 |
+| `bio-02` | 24 | 9 | 4 | 0 | 4 |
+| `bio-05` | 37 | 5 | 1 | 0 | 1 |
+| `cs-02` | 10 | 7 | 4 | 8 | 12 |
+| `cs-05` | 14 | 5 | 7 | 2 | 9 |
+| `cs-06` | 9 | 9 | 5 | 5 | 10 |
+
+The file says which methods found each paper but not where they ranked it, so only
+the size of each method's share can be recomputed without the corpus:
+
+| | relevant papers among those it found | biomedical | computing |
+|---|---|---|---|
+| lexical | 28 of 105 | 4 | 24 |
+| semantic | 32 of 119 | 9 | 23 |
+| hybrid | **35 of 120** | 8 | **27** |
+
+The broad picture holds. Semantic finds more than lexical, all of it in the
+biomedical half, and hybrid finds the most. How well each *orders* them is open
+until `python -m academious.workers evaluate --depth 20` is run beside the corpus.
+Until then `semantic` stays the default because nothing here argues against it,
+not because it has been shown to be best.
+
+The new grades are one reader's opinion too, and that reader is a language model,
+which had seen some of the old grades before starting. `bio-05` has a single
+relevant paper and can no longer separate anything.
+
+### The first grading, 2026-08-30 (superseded)
+
 **208 judgments, covering 6 of 12 queries**, three per domain. Every one of the
 six is judged deeply enough to score: the coverage audit reports **zero**
 unjudged papers inside any method's top 10, so the harness aggregate and the
@@ -386,8 +432,9 @@ The unspent holdout queries, and the rule that governs them, are recorded as
 Stated plainly, because a benchmark that overstates its reach is worse than none:
 
 * **Twelve queries is small.** Differences of a few points are noise.
-* **One judge is one opinion.** No inter-annotator agreement is measured, so
-  systematic bias in the labelling is invisible.
+* **One judge is one opinion.** Two gradings exist now and they disagree badly
+  (section 8), which says how much a single one is worth. A person who knows the
+  fields should check the new one before anything is tuned on it.
 * **Pooled recall is not corpus recall**, as above.
 * **The corpus is a sample.** Retrieval behaviour at 2,000 papers is not
   behaviour at 2,000,000; a method that looks good on a small corpus may simply
@@ -395,6 +442,118 @@ Stated plainly, because a benchmark that overstates its reach is worse than none
 * **This measures retrieval, not the product.** Whether a person finds the
   result *useful* is a different question, and the answer to it comes from real
   users, not from this harness.
+
+---
+
+## The mix cut-off
+
+A mix promises that each paper in it is worth a reader's time, so it needs a line
+that a paper is either over or under ([ADR 0013](adr/0013-mixes-not-a-daily-feed.md)).
+`scripts/calibrate_mix.py` measures where to put it. Last run 2026-12-23, on 2,639
+papers from OpenAlex published since 2026-09-20 and the production model.
+
+**The test.** Twelve everyday topics, from *microplastics* to *children learning
+to read*. For each: papers OpenAlex files under it, papers from the same subfield
+but another topic, and 1,000 papers drawn at random.
+
+**Raw cosine cannot do it.** Every topic has its own scale. At 0.80, the value
+first planned, *urban heat* kept 97% of its papers and *children learning to read*
+kept none, so that reader would never have had a mix. Taking off the average
+vector first (`embeddings/reference.py`) puts them on one scale. Compared
+on one sample of papers, at the line where 5 in 1,000 unrelated papers get through:
+
+| | On topic kept | Worst topic | Nearby kept |
+|---|---|---|---|
+| Raw cosine | 41% | 0% | 3% |
+| Average removed | 80% | 43% | 4% |
+
+**The chosen lines** let through about 3 unrelated papers in 1,000, for both kinds
+of interest:
+
+| | Line | On topic kept | Worst topic | Nearby kept | Unrelated per 1,000 |
+|---|---|---|---|---|---|
+| A topic in words | 0.32 | 65% | 21% | 3% | 3.3 |
+| An example paper | 0.46 | 54% | 24% | 7% | 3.6 |
+
+The one paper from outside a reader's interests may sit 0.06 lower, where about
+10 in 1,000 get through. These figures come from the script's own sample, a little
+different from the one above.
+
+Leaving out a third or more of on-topic papers is the right side to err on. A mix holds
+six at most, and *Good ones you missed* shows what was left out for want of room.
+
+**What this does not show.**
+
+* On topic is not the same as worth reading. The line keeps out what does not
+  belong. It cannot tell a good paper on a topic from a dull one.
+* OpenAlex's labels are themselves made by a model, from titles and citations.
+* The graded pairs in `data/eval/judgments.jsonl` agree with the change, for what
+  they are worth. Against the regraded pairs (section 8), closeness puts a relevant
+  paper above an irrelevant one 83% of the time with the average removed and 75% of
+  the time without. With the first grades it was 60% and 63%, close to a coin toss.
+  The regrading was done after the line was chosen, by the same model that chose it.
+* The averages are SPECTER2's. A new model needs a new run with `--write`, and new
+  lines.
+
+**After it is live**, look at how many readers get a mix each week
+(`readers` and `issued` in `mixes.log`) and how often *Less like this* is pressed.
+Raise the line if the second is common, lower it if the first is rare.
+
+---
+
+## Taking off what every vector shares
+
+The same correction helps search, where it costs nothing: the average topic vector
+comes off the query, the stored vectors stay as they are, and nothing is embedded
+again. Measured on the twelve topics above against 1,200 papers (on topic, nearby,
+graded and unrelated), and on the regraded pairs of section 8:
+
+| | Topics, MAP | Topics, P@10 | Graded pairs, NDCG@10 |
+|---|---|---|---|
+| Plain cosine | 0.742 | 0.83 | 0.658 |
+| Average off the query (search) | 0.835 | 0.89 | 0.669 |
+| Average off both sides (mixes) | 0.837 | 0.89 | 0.667 |
+
+The gain on graded pairs is too small to count, and the graded pool was drawn
+before the change, so it cannot reward papers that only the new ranking finds.
+
+**A mix needs both sides.** Papers for all of a reader's interests are fetched in
+one list, so scores have to be comparable between interests. Over all 66 pairs of
+the twelve topics, fetching 40 papers:
+
+| | Share of the weaker topic's papers found | Pairs where one topic got nothing |
+|---|---|---|
+| Plain cosine | 40% | 3 |
+| Average off the interests only | 35% | 12 |
+| Average off both sides | 60% | 0 |
+
+PostgreSQL does this in the scan (`InterestScan`), at 70 ms against 44 ms for four
+interests over 40,000 papers. Lexical and hybrid search are unchanged, except that
+hybrid now fuses the better semantic list.
+
+**Tried and dropped: training a correction.** A linear map from topic names to
+papers, fitted on 1,577 pairs from OpenAlex with the twelve topics held out, scored
+below the plain subtraction at every setting (0.80 at best, 0.48 at worst). It
+learned the pairs and not the direction.
+
+**Compared and not adopted: a different model.** Measured 2026-12-23 on the same
+papers, each model with its own recommended query prefix and 384 tokens against
+SPECTER2's 512:
+
+| | Topics, MAP | Example paper, MAP | Graded, NDCG@10 | Papers/s here |
+|---|---|---|---|---|
+| SPECTER2, average removed | 0.837 | 0.745 | 0.667 | about 7 |
+| `bge-small-en-v1.5` | 0.897 | **0.763** | 0.618 | **23.7** |
+| `bge-base-en-v1.5` | **0.899** | 0.750 | 0.673 | 6.1 |
+| `gte-modernbert-base` | 0.863 | 0.714 | 0.708 | 4.9 |
+| `arctic-embed-m-v1.5` | 0.867 | 0.672 | 0.727 | 7.5 |
+| `e5-base-v2` | 0.843 | 0.689 | **0.778** | 7.2 |
+
+SPECTER2 is shown with the average off both sides, the others as they come. No model leads on all three. Most of the lead on topics is one topic:
+SPECTER2 scores 0.43 on *microplastics* where the BGE models score 0.90, and without
+it `bge-small` is ahead by about 0.03. That is not worth embedding the whole corpus
+again for. If the corpus outgrows one machine, `bge-small` is the one to try: as
+good on this evidence, three times faster, and half the storage.
 
 ---
 

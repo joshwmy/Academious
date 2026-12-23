@@ -36,14 +36,14 @@ export function Pagination({
 
   return (
     <nav className="pagination" aria-label="Pagination">
-      <p className="pagination__status" role="status">
-        Showing {first.toLocaleString()}–{last.toLocaleString()} of {total.toLocaleString()} papers
+      <p className="pagination__status">
+        {first.toLocaleString()}–{last.toLocaleString()} of {total.toLocaleString()} papers
       </p>
 
       <div className="pagination__controls">
         <button
           type="button"
-          className="button button--quiet"
+          className="button button--second"
           onClick={() => onNavigate(Math.max(0, offset - limit))}
           disabled={offset === 0}
           // An explicit label: assembling a name from visible text plus an
@@ -51,7 +51,7 @@ export function Pagination({
           // announces as "Previouspage".
           aria-label="Previous page"
         >
-          <span aria-hidden="true">← Previous</span>
+          <span aria-hidden="true">Previous</span>
         </button>
 
         <span className="pagination__page">
@@ -60,12 +60,12 @@ export function Pagination({
 
         <button
           type="button"
-          className="button button--quiet"
+          className="button button--second"
           onClick={() => onNavigate(offset + limit)}
           disabled={!hasMore}
           aria-label="Next page"
         >
-          <span aria-hidden="true">Next →</span>
+          <span aria-hidden="true">Next</span>
         </button>
       </div>
     </nav>

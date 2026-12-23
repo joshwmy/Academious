@@ -3,7 +3,9 @@ import type { ProfileDraft } from "../api/types";
 import {
   clearProfileDraft,
   loadProfileDraft,
-  recordInteractions,
+  loadDeviceSaved,
+  loadVotes,
+  saveDeviceSaved,
   saveProfileDraft,
 } from "./profileStorage";
 
@@ -34,11 +36,16 @@ describe("profile storage", () => {
     expect(loadProfileDraft()).toBeNull();
   });
 
-  it("records local impressions and explicit feedback", () => {
-    recordInteractions([
-      { type: "impression", paper_id: "paper-1", position: 1, occurred_at: "2026-10-08T08:00:00Z" },
-      { type: "more_like_this", paper_id: "paper-1", occurred_at: "2026-10-08T08:01:00Z" },
-    ]);
-    expect(JSON.parse(window.localStorage.getItem("academious:interactions:v1") ?? "[]")).toHaveLength(2);
+  it("keeps bookmarks from before papers were kept with them", () => {
+    localStorage.setItem("academious:bookmark:p1", "true");
+    expect(loadDeviceSaved()).toMatchObject([{ paper_id: "p1", paper: null, read: false }]);
+    saveDeviceSaved(loadDeviceSaved());
+    expect(localStorage.getItem("academious:bookmark:p1")).toBeNull();
+    expect(loadDeviceSaved()).toHaveLength(1);
+  });
+
+  it("ignores answers it does not recognise", () => {
+    localStorage.setItem("academious:votes:v1", JSON.stringify({ a: "more", b: "maybe" }));
+    expect(loadVotes()).toEqual({ a: "more" });
   });
 });

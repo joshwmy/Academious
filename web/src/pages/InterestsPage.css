@@ -1,0 +1,31 @@
+.interests { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 40px 80px; align-items: start; }
+.interests__form { display: flex; flex-direction: column; gap: 44px; }
+.interests__form section { display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+.interests__form section > .text-button { align-self: flex-start; }
+.interests__title { display: flex; flex-direction: column; gap: 3px; }
+.interests__add { display: flex; gap: 10px; }
+.interests__add .input { flex: 1 1 auto; min-width: 0; }
+.interests__list { --tile: 48px; }
+.interests__list:empty { display: none; }
+.interests__list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.interests__name { flex: 1 1 180px; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.interests__paper { flex: 1 1 0; min-width: 0; line-height: 1.35; font-weight: 600; }
+.interests__all { padding-inline: 8px; font-size: 15px; }
+.interests__finder { display: flex; flex-direction: column; gap: 14px; }
+.interests__choices { display: flex; flex-wrap: wrap; gap: 14px; }
+.interests__choices label { flex: 1 1 200px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600; }
+.interests__look { position: sticky; top: 24px; background: var(--lavender); border-radius: 16px; padding: 26px; display: flex; flex-direction: column; gap: 16px; }
+.interests__papers { --tile: 44px; display: flex; flex-direction: column; gap: 14px; }
+.interests__papers li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.4; font-weight: 600; }
+.interests__blank { flex: 1; height: 16px; border-radius: 6px; background: var(--lavender-strong); }
+.interests__look .tile--waiting { background: #fff; }
+.interests__small { font-size: 15px; line-height: 1.4; }
+.interests__small:empty { display: none; }
+@media (max-width: 1100px) {
+  .interests { grid-template-columns: minmax(0, 1fr); }
+  .interests__look { position: static; }
+}
+@media (max-width: 760px) {
+  .interests__form { gap: 36px; }
+  .interests__look { padding: 20px; }
+}

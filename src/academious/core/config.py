@@ -137,13 +137,34 @@ class Settings(BaseSettings):
     auth_session_seconds: int = Field(default=604_800, ge=900, le=2_592_000)
     auth_cookie_secure: bool = False
     frontend_url: str = "http://localhost:5173"
-    recommendation_consent_version: str = "2026-10-10"
+    recommendation_consent_version: str = "2026-12-22"
     smtp_host: str = ""
     smtp_port: int = Field(default=587, ge=1, le=65_535)
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_starttls: bool = True
+
+    # --- Mixes --------------------------------------------------------------
+    # What "worth your time" means: how close a paper is to the interest that
+    # matched, where 0 is an unrelated paper (academious.embeddings.reference). Two
+    # numbers because a paper sits closer to another paper than to a phrase
+    # about the same subject. Each lets through about 3 in 1,000 unrelated
+    # papers. See "The mix cut-off" in docs/evaluation.md before moving them.
+    mix_min_similarity_topic: float = Field(default=0.32, ge=0.0, le=1.0)
+    mix_min_similarity_paper: float = Field(default=0.46, ge=0.0, le=1.0)
+    # How far below the line the one "outside your interests" paper may sit.
+    mix_outside_band: float = Field(default=0.06, ge=0.0, le=1.0)
+    mix_min_papers: int = Field(default=3, ge=1, le=10)
+    mix_max_papers: int = Field(default=6, ge=1, le=20)
+    # After this long without a mix, send whatever has been found.
+    mix_max_wait_days: int = Field(default=14, ge=1)
+    # Never two mixes closer together than this, however busy the field.
+    mix_min_gap_hours: int = Field(default=20, ge=0)
+    # The address readers' mail programs call to stop mix emails in one click,
+    # e.g. https://api.academious.org. Empty leaves that header out; the link in
+    # the email itself always works.
+    public_api_url: str = ""
 
     http_timeout_seconds: float = 30.0
     http_max_attempts: int = 5

@@ -50,9 +50,10 @@ const SECTIONS: LegalSection[] = [
             site, approximate country, and browser and device type.
           </li>
           <li>
-            <strong>Data kept on your device.</strong> If you build a feed without signing up, your
-            interests, bookmarks and feed feedback are kept in your browser's local storage. They
-            never leave your device unless you later create an account and save your profile.
+            <strong>Data kept on your device.</strong> If you make a mix without signing up, your
+            interests, that mix, the papers you save or mark as read and your feedback are kept in
+            your browser's local storage. If you later create an account and confirm your email,
+            they are moved into it.
           </li>
         </ul>
         <h3>When you create an account</h3>
@@ -66,16 +67,19 @@ const SECTIONS: LegalSection[] = [
             <strong>Research profile:</strong> the interests, fields and example papers you give us.
           </li>
           <li>
-            <strong>Saved papers.</strong>
+            <strong>Your mixes and saved papers:</strong> which papers each mix held, when it was
+            made, and which you marked as read or saved.
           </li>
           <li>
-            <strong>Feed activity:</strong> which papers we recommended to you, in what position and
-            why (the ranking signals at that moment), and what you did with them: seeing, opening,
-            expanding the abstract, following a link out, saving, asking for more or less like it,
-            dismissing or hiding a topic, and how long you spent on an item.
+            <strong>Mix activity:</strong> which papers we recommended to you, in what position and
+            why (the ranking signals at that moment), and what you did with them: seeing,
+            reading, following a link out, saving, and asking for more or less like it.
           </li>
           <li>
             <strong>Your personal ranking adjustments</strong>, learned from that explicit feedback.
+          </li>
+          <li>
+            <strong>Whether you want an email about each new mix.</strong>
           </li>
         </ul>
         <h3>When you email us</h3>
@@ -103,12 +107,16 @@ const SECTIONS: LegalSection[] = [
                 <td>Providing the service you asked for (contract)</td>
               </tr>
               <tr>
-                <td>Personalising your feed from your profile and feed activity</td>
+                <td>Choosing your mixes from your profile and mix activity</td>
                 <td>Your consent, given when you sign up</td>
               </tr>
               <tr>
                 <td>Collaborative recommendations (see below)</td>
                 <td>Your consent, given when you sign up</td>
+              </tr>
+              <tr>
+                <td>Emailing you when a new mix is ready</td>
+                <td>Your consent, given when you turn these emails on</td>
               </tr>
               <tr>
                 <td>Security, rate limiting and preventing abuse; access logs</td>
@@ -132,7 +140,9 @@ const SECTIONS: LegalSection[] = [
           papers are ranked for everyone else.
         </p>
         <p>
-          We only email you to verify your address or reset your password. We do not send marketing.
+          We email you to confirm your address or reset your password, and, only if you turn it on,
+          when a new mix is ready. Every mix email has a link that stops them, and so does
+          your <Link to="/account">account</Link>. We do not send marketing.
           We do not sell your data, show advertising, or send your profile or activity to any AI or
           language-model service.
         </p>
@@ -148,7 +158,7 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li><strong>netcup GmbH</strong> (Germany): hosts the server and database.</li>
           <li><strong>Vercel Inc.</strong> (United States): hosts the website and provides its page-view analytics.</li>
-          <li><strong>Resend</strong> (United States): delivers verification and password-reset emails.</li>
+          <li><strong>Resend</strong> (United States): delivers our emails, including the titles of the papers in a mix email.</li>
           <li>
             An off-site storage provider for database backups. Backups are encrypted before they
             leave our server, and the provider cannot read them.
@@ -179,7 +189,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li>
-          <strong>Account data</strong> (details, profile, saves, feed activity and ranking adjustments)
+          <strong>Account data</strong> (details, profile, mixes, saves, mix activity and ranking adjustments)
           is kept while your account exists. When you delete your account, all of it is erased from
           our live database at once.
         </li>
@@ -209,14 +219,14 @@ const SECTIONS: LegalSection[] = [
           <li>ask for a copy of the personal data we hold about you, in a portable format;</li>
           <li>correct it;</li>
           <li>
-            delete it: <Link to="/account">Settings</Link> has a button that deletes your account and
+            delete it: <Link to="/account">your account</Link> has a button that deletes your account and
             everything tied to it immediately;
           </li>
           <li>withdraw your consent to personalisation at any time, which you do by deleting your account;</li>
           <li>object to, or ask us to restrict, how we use it.</li>
         </ul>
         <p>
-          Email {mail} from the address on your account for anything not covered in Settings. We
+          Email {mail} from the address on your account for anything not covered there. We
           reply within one month. You can also complain to the Data Protection Office of Mauritius,
           or to the data protection authority where you live.
         </p>
@@ -234,8 +244,8 @@ const SECTIONS: LegalSection[] = [
           necessary, so we do not ask for permission to set it.
         </p>
         <p>
-          Your browser's local storage holds your on-device profile and bookmarks and a note that you
-          are signed in. Clearing your browser's site data removes all of it. We use no advertising or
+          Your browser's local storage holds what you made without an account (your interests, first
+          mix, saved papers and feedback) and a note that you are signed in. Clearing your browser's site data removes all of it. We use no advertising or
           cross-site tracking cookies.
         </p>
       </>

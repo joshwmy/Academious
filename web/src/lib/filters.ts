@@ -100,7 +100,7 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = Object.fromEntries
 export const PREPRINT_POLICIES = [
   { value: "any", label: "Any" },
   { value: "only_preprints", label: "Only preprints" },
-  { value: "exclude_preprints", label: "Exclude preprints" },
+  { value: "exclude_preprints", label: "No preprints" },
 ] as const;
 
 const PREPRINT_VALUES: readonly PreprintPolicy[] = PREPRINT_POLICIES.map((policy) => policy.value);

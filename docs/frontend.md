@@ -8,10 +8,11 @@ web/
   src/
     api/         types mirroring the backend schemas, the HTTP client, errors
     hooks/       useRequest - one request, cancelled when it stops mattering
-    components/  AppShell, SearchBar, PaperCard, Pagination, states, primitives
-    pages/       feed, search, profile, saved papers, account, paper detail
+    components/  AppShell, Tiles, PaperRow, FilterPanel, Pagination, states, icons
+    pages/       one file per screen, each with its own CSS
+    library/     what a reader has saved, answered and read, for guests and accounts
     auth/        session bootstrap and current-reader context
-    lib/         URL safety, formatting
+    lib/         URL safety, formatting, filters, device storage, choosing tiles
     styles/      design tokens, then global element defaults
     test/        setup, factories, captured API fixtures, a11y and journey tests
 ```
@@ -81,23 +82,35 @@ hostname.
 
 | Route | Page |
 |---|---|
-| `/` | Account feed for a verified reader, local-profile feed otherwise, then latest feed |
-| `/search?q=…` | Search results |
-| `/profile` | Build, preview and edit the research profile; sync when verified |
-| `/saved` | Synced saved papers, or an invitation to sign in |
-| `/account` | Register, sign in, reset password, sign out or delete account data |
-| `/verify?token=…` | Complete email verification |
-| `/papers/:id` | Paper detail |
-| anything else | Not found |
+| `/` | Landing page. Goes to `/mix` for anyone signed in or with interests on this device |
+| `/welcome` | Setup in three steps, then a first mix. `?topic=` fills in the first topic |
+| `/mix` | The latest mix, or the quiet screen once it is read |
+| `/mix/read`, `/mixes/:id/read` | The reader. `?paper=2` or `?paper=end` is the place in it |
+| `/mixes`, `/mixes/:id` | Previous mixes |
+| `/search` | Results for `?q=`, or the newest papers without it |
+| `/papers/:id` | One paper |
+| `/saved` | Saved papers, not read yet and read |
+| `/interests` | Topics, fields, example papers and what to leave out |
+| `/account` | Mix emails, sign out, delete. `?reset_token=` chooses a new password |
+| `/signup`, `/signin` | Account forms, for guests only |
+| `/verify?token=`, `/emails/stop?token=` | Reached from emails |
+| `/privacy`, `/terms` | Legal pages |
+| `/feed`, `/profile` | Old addresses, redirected to `/mix` and `/interests` |
 
-Everything that identifies a corpus view lives in the URL: the query, the page
-offset, the paper. The profile draft can reveal more than a search. Anonymous
-drafts stay in that browser; a verified reader's draft is also persisted under
-their account. The account page exposes deletion of identity, profile, saves,
-interactions and personal ranker state through database cascades.
+The landing page, setup, sign-in and the reader sit outside the menu, because
+each asks for one thing. Everything but the landing page and the mix is loaded
+when first opened.
 
-`/search`, `/profile` and `/papers/:id` are code-split, so the feed does not
-carry them.
+### Guests and accounts
+
+A guest's interests, first mix, saves and answers live in `localStorage`
+(`lib/profileStorage.ts`). Once an account's email is confirmed,
+`library/carryOver.ts` moves each part to the server and clears it from the
+device only after the server has it. Until then a signed-in reader is treated as
+a guest, and the mix page says so. Pages ask `useLibrary()` and `useMix()` and do
+not need to know which kind of reader they have.
+
+Saves, answers and reads show at once and are put back if the server refuses.
 
 ---
 
@@ -122,9 +135,8 @@ Pages branch on `kind`, never on message text.
 The roadmap named TanStack Query. This milestone uses plain `fetch` behind the
 typed client instead, for reasons specific to this API:
 
-* The API is read-only in effect, including profile POSTs that store nothing,
-  and has no cache invalidation. The caching a query library provides has little
-  to invalidate.
+* The only shared, changing state is what a reader has saved, answered and read.
+  `LibraryProvider` holds it in one place, so there is no cache to invalidate.
 * **Background refetching would spend the user's rate-limit budget.** The
   backend allows 20 searches a minute per client; refetch-on-focus and
   refetch-on-reconnect are exactly the behaviours that would consume it without
@@ -132,7 +144,6 @@ typed client instead, for reasons specific to this API:
 * The whole client is around 150 lines and does not grow with the number of
   endpoints.
 
-Revisit if mutations, optimistic updates or cross-view cache sharing arrive.
 
 ### No automatic retries
 
@@ -165,9 +176,8 @@ frontend is built not to spend it accidentally:
 
 `GET /papers` and `GET /search` accept the same five filters - source, subject
 field, preprint policy, peer-review and open-access - and both apply them in
-SQL, before paging and before ranking respectively. The feed and the search page therefore share
-one `FilterPanel` and one `lib/filters.ts`, so the two surfaces cannot drift
-into meaning different things by the same name.
+SQL, before paging and before ranking respectively. One page, `/search`, uses
+both: the newest papers until something is searched for, then the results.
 
 | Control | Query parameter | Values |
 |---|---|---|
@@ -180,24 +190,12 @@ into meaning different things by the same name.
 ### The field control says what it hides
 
 The 26 fields are a constant in `lib/filters.ts`, transcribed from
-`ingest/taxonomy.py` for the same reason `SOURCES` is: parsing a URL is
-synchronous and cannot wait for a request. The **counts** beside them are not a
-constant - they come from `GET /fields` on mount, so a number on the screen is
-always the corpus's rather than a value that was true when the file was written.
-A failed or slow request costs the counts and never the control: the fields
-render either way.
-
-Under the list sits a sentence nobody has to compute for themselves - *"57,310
-papers carry no field and are hidden while one is selected."* Roughly half the
-corpus reaches us from Europe PMC, which classifies in MeSH, and MeSH is not
-mapped onto these fields ([ADR 0009](adr/0009-normalised-subject-fields.md)).
-Selecting any field excludes all of them, and a facet that quietly halves the
-corpus without saying so is the kind of thing a reader discovers as "the site is
-missing papers".
-
-Fields with a count of zero stay in the list, greyed by the number rather than
-removed. A list whose length changes with the corpus makes a filter someone used
-yesterday vanish today.
+`ingest/taxonomy.py`, because reading a URL cannot wait for a request. The page
+offers one at a time; an older link that names several still works and shows how
+many. While a field is chosen, a line under it says that papers with no field are
+hidden: roughly half the corpus comes from Europe PMC, which classifies in MeSH,
+and MeSH is not mapped onto these fields
+([ADR 0009](adr/0009-normalised-subject-fields.md)).
 
 ### The URL is the state
 
@@ -244,28 +242,18 @@ a 20-per-minute budget - which is why it stays submit-driven. The two controls
 behave differently because the work behind them differs by more than an order of
 magnitude.
 
-### Filters travel with the query
+### Filtering stays on the backend
 
-Submitting a search carries whatever filters the current URL holds. A reader who
-narrows the feed to arXiv preprints and then searches gets a search over arXiv
-preprints, rather than silently losing the narrowing at the moment they use it -
-the asymmetry [WEB-010](backlog.md#web-010) was raised about.
-
-Nothing is hidden by this. The search page renders the same panel, so the
-filters in force are on screen next to the results they produced. `AppShell`
-re-parses the query string rather than forwarding it, which drops the feed's
-offset and anything unrecognised.
-
-Filtering itself stays on the backend. `/search` applies the filters to the
+`/search` applies the filters to the
 candidate set before ranking, so a filtered search fills its page; filtering the
 rendered results here would shrink a page of twenty to three and make recall
 depend on how aggressive the filter was.
 
 ### Empty is two different situations
 
-On the feed: no results with no filters set means the corpus has not been
-populated; no results with filters set means the filters excluded everything. On
-search: no results with no filters means nothing in the corpus matched the
+With nothing searched for: no results with no filters set means the corpus has not been
+populated; no results with filters set means the filters excluded everything.
+After a search: no results with no filters means nothing in the corpus matched the
 query; with filters, papers may well match the query and fail the filters. These
 read identically if you only count rows, so each is a separate state and the
 filtered one offers a way out.
@@ -274,18 +262,23 @@ filtered one offers a way out.
 
 ## 7. Design system
 
-Tokens live in `src/styles/tokens.css` and cover typography, a 4px spacing
-scale, radii, borders, surfaces, text hierarchy, status colours, content widths
-and motion. Components reference tokens; they do not invent scales or hard-code
-pixel values.
+The direction and the reasons are in [`.impeccable.md`](../.impeccable.md).
+Colours, the typeface and the page margin are in `styles/tokens.css`; buttons,
+inputs and chips in `styles/global.css`; every animation in `styles/motion.css`.
+Each component and page keeps its own CSS beside it. The layout changes at 760px,
+where the menu moves to the bottom, and at 1000px, where two columns become one.
 
-This is a deliberately restrained baseline sized for a later dedicated design
-pass: the structure - reusable primitives, one breakpoint at 40rem, consistent
-state components - is meant to survive a full restyle that touches mostly
-`tokens.css`.
+`components/Tiles.tsx` draws the six tiles and everything made of them: a mix's
+cover, the row of tiles on a previous mix, the slots that fill as papers are
+found, and the wall on the landing page. `lib/tiles.ts` gives each paper a tile
+from its id, and avoids repeats within a mix. The email uses the same choice from
+`mixes/tiles.py`, with the pictures in `public/email/`. A test holds both to the
+same answers. `scripts/build-icons.py` draws those pictures, the icons and the
+social card.
 
-Dark mode follows `prefers-color-scheme`. `prefers-reduced-motion` removes
-transitions and the skeleton pulse.
+Animations start hidden and end plain, so a page whose animations never run is
+still complete, and `prefers-reduced-motion` turns all of them off. There is no
+dark mode.
 
 ---
 
@@ -316,9 +309,8 @@ text as instructions.
 ### Privacy
 
 Search queries live in the URL and nowhere else. No search history is stored and
-no query is sent to a third party. `localStorage` holds bookmarks, the normalised
-research-profile draft and at most 500 recommendation impressions or explicit
-feedback events; this state stays on the device and is not analytics. The
+no query is sent to a third party. `localStorage` holds what a guest
+made (section 3), which stays on the device until they have a confirmed account. The
 backend logs query *length*, not query text.
 
 ---
@@ -353,8 +345,5 @@ the reason it is deferred and what would trigger picking it up.
   [WEB-005](backlog.md#web-005).
 * **No result-count control.** Search returns 20; the backend permits up to 50 -
   [WEB-006](backlog.md#web-006).
-* **`axe` colour-contrast checks are unreliable under jsdom**, which has no
-  canvas. Contrast was set from the tokens by hand and should be re-verified in
-  a browser during the design pass - [WEB-007](backlog.md#web-007).
-* **Visual design is a deliberate baseline**, not a finished appearance -
-  [WEB-001](backlog.md#web-001).
+* **`axe` colour-contrast checks do not run under jsdom**, which has no
+  canvas - [WEB-007](backlog.md#web-007).

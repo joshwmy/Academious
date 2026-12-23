@@ -27,6 +27,8 @@ from academious.core.config import get_settings
 CONTENT_SECURITY_POLICY = (
     "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 )
+#: Everything that answers differently depending on who is asking.
+PRIVATE_PATHS = ("/auth", "/me/", "/users", "/mix-email")
 PERMISSIONS_POLICY = "geolocation=(), microphone=(), camera=(), interest-cohort=()"
 
 
@@ -59,7 +61,7 @@ def _headers(path: str = "") -> dict[str, str]:
         "Content-Security-Policy": CONTENT_SECURITY_POLICY,
         "Permissions-Policy": PERMISSIONS_POLICY,
         "Cache-Control": (
-            "private, no-store" if path.startswith(("/auth", "/me")) else "public, max-age=60"
+            "private, no-store" if path.startswith(PRIVATE_PATHS) else "public, max-age=60"
         ),
     }
     if settings.security_hsts_enabled:

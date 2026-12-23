@@ -9,9 +9,11 @@
  * project back in breach.
  */
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { AuthProvider } from "../auth/AuthContext";
+import { LibraryProvider } from "../library/LibraryProvider";
 import { AppShell } from "./AppShell";
 
 function renderShell() {
@@ -20,8 +22,12 @@ function renderShell() {
     vi.fn(() => Promise.reject(new Error("the shell itself fetches nothing"))),
   );
   return render(
-    <MemoryRouter initialEntries={["/feed"]}>
-      <AppShell />
+    <MemoryRouter initialEntries={["/mixes/m-1"]}>
+      <AuthProvider>
+        <LibraryProvider>
+          <AppShell />
+        </LibraryProvider>
+      </AuthProvider>
     </MemoryRouter>,
   );
 }
@@ -61,12 +67,17 @@ describe("AppShell footer", () => {
 });
 
 describe("AppShell navigation", () => {
-  it("links to profile creation from every page", () => {
+  it("offers every section, and marks the one this page is part of", () => {
     renderShell();
 
-    expect(screen.getByRole("link", { name: "Interests" })).toHaveAttribute(
-      "href",
-      "/profile",
-    );
+    const links = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Mix", "/mix"],
+      ["Search", "/search"],
+      ["Saved", "/saved"],
+      ["Interests", "/interests"],
+      ["Sign in", "/signin"],
+    ]);
+    expect(screen.getByRole("link", { name: "Mix" })).toHaveAttribute("aria-current", "page");
   });
 });

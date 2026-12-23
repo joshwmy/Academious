@@ -1,73 +1,86 @@
 /*
- * Motion. Three moves, used everywhere, so the product has one way of moving:
+ * Motion. The tiles are what moves: they turn into place, turn when chosen, and
+ * never drift about on their own. Text only moves when one paper replaces
+ * another, and then in the direction of travel.
  *
- *   rise    - content entering: a short fade and lift.
- *   pop     - a small thing appearing or being chosen: a slight overshoot.
- *   float   - ambient drift on decorative elements only, never on text.
+ * Everything animates *from* a hidden state and rests at the plain one, so if
+ * an animation never runs the page is still all there. The rule at the bottom
+ * switches the lot off for readers who ask for less motion.
  *
- * Stagger is set per element with `--i` (0, 1, 2...), so a list enters in order
- * without a class per position. The reduced-motion rule in tokens.css collapses
- * all of it, so nothing here needs its own media query.
+ * Some keyframes exist twice under two names. A browser restarts an animation
+ * only when its name changes, and swapping between twins replays it without
+ * rebuilding the elements.
  */
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+.tile__turn {
+  transform-origin: 50px 50px;
+}
+
+.turn-in {
+  animation: turn-in 0.75s var(--ease) var(--delay, 0ms) backwards;
+}
+@keyframes turn-in {
+  from { transform: scale(0.25) rotate(-90deg); }
+}
+
+.wall--a .wall__tile { animation: wall-a 0.7s var(--ease) var(--delay) backwards; }
+.wall--b .wall__tile { animation: wall-b 0.7s var(--ease) var(--delay) backwards; }
+.wall--a .wall__pick { animation: pick-a 0.8s var(--ease) var(--delay) backwards; }
+.wall--b .wall__pick { animation: pick-b 0.8s var(--ease) var(--delay) backwards; }
+.wall--key-a .wall__tile--loose { animation: wall-a 0.45s var(--ease) var(--key-delay) backwards; }
+.wall--key-b .wall__tile--loose { animation: wall-b 0.45s var(--ease) var(--key-delay) backwards; }
+@keyframes wall-a { from { transform: rotate(-90deg); } }
+@keyframes wall-b { from { transform: rotate(-90deg); } }
+@keyframes pick-a { from { transform: scale(0.1) rotate(-180deg); } }
+@keyframes pick-b { from { transform: scale(0.1) rotate(-180deg); } }
+
+.slide-forward { animation: slide-forward 0.45s var(--ease); }
+.slide-back { animation: slide-back 0.45s var(--ease); }
+@keyframes slide-forward { from { transform: translateX(56px); opacity: 0.25; } }
+@keyframes slide-back { from { transform: translateX(-56px); opacity: 0.25; } }
+
+button[aria-pressed="true"] > .icon { animation: pop 0.4s ease-out; }
+@keyframes pop { 40% { transform: scale(1.35) rotate(-8deg); } }
+
+.leaf {
+  transform-origin: 50px 50px;
+  animation: grow 1s var(--ease) 0.2s backwards, sway 1.8s ease-in-out 1.2s 2;
+}
+@keyframes grow { from { transform: scale(0.4, 0.05); } }
+@keyframes sway { 25% { transform: rotate(7deg); } 75% { transform: rotate(-7deg); } }
+
+.dashes { animation: dashes 4.5s linear; }
+@keyframes dashes { from { stroke-dashoffset: 60; } }
+
+.waiting { animation: waiting 2.4s cubic-bezier(0.6, 0, 0.2, 1) infinite; }
+@keyframes waiting {
+  0% { transform: rotate(0); }
+  25% { transform: rotate(90deg); }
+  50% { transform: rotate(180deg); }
+  75% { transform: rotate(270deg); }
+  to { transform: rotate(360deg); }
+}
+
+.turns { transition: transform 0.5s var(--ease) var(--delay, 0ms); }
+@media (hover: hover) {
+  li:hover > .turns,
+  li:hover .tile__turn.turns { transform: rotate(90deg); }
+}
+
+@supports (animation-timeline: view()) {
+  .turn-on-scroll {
+    animation: turn-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 100%;
   }
 }
 
-@keyframes pop {
-  0% {
-    opacity: 0;
-    transform: scale(0.92);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
-  60% {
-    opacity: 1;
-    transform: scale(1.03);
-  }
-  100% {
-    transform: none;
-  }
-}
-
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-
-.rise {
-  animation: rise 640ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 90ms);
-}
-
-.pop {
-  animation: pop 360ms var(--ease-out) both;
-}
-
-/* Scroll reveal: useReveal() adds `is-visible` once the element is on screen.
-   Without JavaScript, or before it runs, the content is simply shown. */
-.reveal {
-  opacity: 1;
-}
-
-.js-reveal .reveal:not(.is-visible) {
-  opacity: 0;
-  transform: translateY(18px);
-}
-
-.js-reveal .reveal {
-  transition:
-    opacity 700ms var(--ease-out),
-    transform 700ms var(--ease-out);
-  transition-delay: calc(var(--i, 0) * 90ms);
 }

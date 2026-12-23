@@ -1,0 +1,7 @@
+.mix-item { position: relative; border-top: 1px solid var(--line); padding: 22px 0; display: grid; grid-template-columns: 504px minmax(0, 1fr); gap: 12px 40px; align-items: center; }
+.mix-item h2 a { color: var(--ink); text-decoration: none; }
+.mix-item h2 a::after { content: ""; position: absolute; inset: 0; }
+.mix-item:hover h2 a { color: var(--violet); }
+@media (max-width: 1000px) {
+  .mix-item { grid-template-columns: minmax(0, 1fr); padding: 18px 0; }
+}

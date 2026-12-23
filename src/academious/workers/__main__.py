@@ -8,6 +8,7 @@ own logs rather than swallowed by an in-process scheduler.
     python -m academious.workers retractions
     python -m academious.workers link-publications
     python -m academious.workers embed --max-papers 500
+    python -m academious.workers mixes
     python -m academious.workers search "cancer genomics machine learning"
     python -m academious.workers evaluate --depth 20
     python -m academious.workers label --judge joshua
@@ -26,6 +27,7 @@ from academious.workers import embed as embed_worker
 from academious.workers import evaluate as evaluate_worker
 from academious.workers import harvest as harvest_worker
 from academious.workers import label as label_worker
+from academious.workers import mixes as mixes_worker
 from academious.workers import search as search_worker
 
 log = get_logger(__name__)
@@ -71,6 +73,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     embed.add_argument(
         "--pending", action="store_true", help="Report how many papers need work, then exit"
+    )
+
+    mixes = subcommands.add_parser(
+        "mixes", help="Make a new mix for every reader who is due one, then email who asked"
+    )
+    mixes.add_argument(
+        "--no-email", action="store_true", help="Make mixes but leave the emails pending"
     )
 
     search = subcommands.add_parser("search", help="Search the corpus by research interest")
@@ -163,6 +172,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         log.info("embed.finished", **stats.as_dict())
         return 1 if stats.failed else 0
+
+    if args.command == "mixes":
+        report = mixes_worker.run(send_email=not args.no_email)
+        return 1 if report.failed else 0
 
     if args.command == "search":
         search_worker.run(

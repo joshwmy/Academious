@@ -1,5 +1,8 @@
 # Phase 2 report: scientific embedding and retrieval foundation
 
+> **Regraded on 2026-12-23.** The scores below come from grades that have since been
+> replaced. See section 8 of [evaluation.md](evaluation.md).
+
 **Status: COMPLETE. Retrieval-quality gate PASSED (2026-08-30).**
 
 The gate was held open until retrieval quality was measured against human
@@ -238,6 +241,9 @@ The comparison deliberately stops short of saying which ranking is better. That
 requires judgments.
 
 ### Hybrid fusion: worse at first place, better at coverage
+
+> **Regraded on 2026-12-23.** The scores below come from grades that have since been
+> replaced. See section 8 of [evaluation.md](evaluation.md).
 
 208 judgments over six queries — three biomedical, three computing, all judged
 deeply enough that no unjudged paper sits in any method's top 10 — show semantic

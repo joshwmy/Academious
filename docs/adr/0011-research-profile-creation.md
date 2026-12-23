@@ -66,7 +66,7 @@ This rule both removed and added work.
 *Peer-reviewed only* could not be honoured: the pipeline had no publication
 filter, and a preference expressed as a weight can always be out-competed. Since
 the word *only* is a promise, `InterestProfile.require_peer_reviewed` was added
-and `feed._apply_hard_filters` enforces it — beside blocked topics, for the same
+and `feed.apply_hard_filters` enforces it — beside blocked topics, for the same
 reason blocks are hard.
 
 *Exploration* was a control connected to nothing over the corpus: the feed caps

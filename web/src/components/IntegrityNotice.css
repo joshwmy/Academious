@@ -1,0 +1,7 @@
+.integrity { border-radius: var(--radius); padding: 22px; background: var(--red-soft); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; font-size: 17px; }
+.integrity h2 { font-size: 21px; }
+.integrity--danger h2,
+.integrity--danger a { color: var(--red); }
+.integrity--warning { background: #fff1cc; }
+.integrity--warning h2,
+.integrity--warning a { color: #6b4200; }
