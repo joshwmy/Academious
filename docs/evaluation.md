@@ -536,6 +536,25 @@ papers, fitted on 1,577 pairs from OpenAlex with the twelve topics held out, sco
 below the plain subtraction at every setting (0.80 at best, 0.48 at worst). It
 learned the pairs and not the direction.
 
+**Compared and not adopted: a different model.** Measured 2026-12-23 on the same
+papers, each model with its own recommended query prefix and 384 tokens against
+SPECTER2's 512:
+
+| | Topics, MAP | Example paper, MAP | Graded, NDCG@10 | Papers/s here |
+|---|---|---|---|---|
+| SPECTER2, average removed | 0.837 | 0.745 | 0.667 | about 7 |
+| `bge-small-en-v1.5` | 0.897 | **0.763** | 0.618 | **23.7** |
+| `bge-base-en-v1.5` | **0.899** | 0.750 | 0.673 | 6.1 |
+| `gte-modernbert-base` | 0.863 | 0.714 | 0.708 | 4.9 |
+| `arctic-embed-m-v1.5` | 0.867 | 0.672 | 0.727 | 7.5 |
+| `e5-base-v2` | 0.843 | 0.689 | **0.778** | 7.2 |
+
+SPECTER2 is shown with the average off both sides, the others as they come. No model leads on all three. Most of the lead on topics is one topic:
+SPECTER2 scores 0.43 on *microplastics* where the BGE models score 0.90, and without
+it `bge-small` is ahead by about 0.03. That is not worth embedding the whole corpus
+again for. If the corpus outgrows one machine, `bge-small` is the one to try: as
+good on this evidence, three times faster, and half the storage.
+
 ---
 
 ## Recommendation: a different benchmark, and the same rule
