@@ -290,8 +290,8 @@ def test_images_in_the_email_do_not_identify_the_reader(monkeypatch) -> None:
     user, mix, message = _email(monkeypatch)
     sources = [part.split('"')[0] for part in message.html.split('src="')[1:]]
 
-    assert len(sources) == 6
-    assert all(src.startswith("https://example.org/email/tile-") for src in sources)
+    assert len(sources) == 7  # The mark, and each paper's tile twice.
+    assert all(src.startswith("https://example.org/email/") for src in sources)
     assert not any(str(user) in src or str(mix) in src for src in sources)
 
 

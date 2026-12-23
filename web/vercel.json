@@ -12,6 +12,15 @@
   ],
   "headers": [
     {
+      "source": "/email/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {

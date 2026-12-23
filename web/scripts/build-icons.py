@@ -153,6 +153,8 @@ def main() -> None:
     ico_frames[-1].save(PUBLIC / "favicon.ico", sizes=[(s, s) for s in ico_sizes], append_images=ico_frames[:-1])
 
     (PUBLIC / "email").mkdir(exist_ok=True)
+    # Shown at 24px, at the top of every email.
+    render_mark(72).save(PUBLIC / "email" / "mark.png", optimize=True)
     for index in range(6):
         # Shown at up to 180px, so twice that for sharp screens.
         render_tile(index, 360).save(PUBLIC / "email" / f"tile-{index + 1}.png", optimize=True)

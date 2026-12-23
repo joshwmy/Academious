@@ -396,6 +396,21 @@ print(c.login(s.smtp_username, s.smtp_password)[0])   # 235 = authenticated
 c.quit()"
 ```
 
+The sender shows as `Academious`. To use another name, put it in the setting:
+`ACADEMIOUS_SMTP_FROM="Another name <hello@academious.org>"`.
+
+To see every email in a real inbox, without signing up for anything:
+
+```bash
+docker compose run --rm --no-deps worker python scripts/preview_emails.py --send you@example.com
+```
+
+Without `--send` it writes them as pages to open in a browser. All of them share
+one layout, `src/academious/emails.py`. Their pictures and typeface are in
+`web/public/email` and load from the website, so deploy the website before the
+API when those change. Keep open and click tracking off in Resend: the emails are
+built so that opening one tells us nothing.
+
 The `From` domain must be verified in Resend: the DKIM record at
 `resend._domainkey`, and the SPF and MX records on `send`, all at Porkbun.
 Inbound mail to `@academious.org` is handled by Resend receiving (the apex MX
