@@ -68,7 +68,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"academious.mixes" = ["reference.npz"]
+"academious.embeddings" = ["reference.npz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

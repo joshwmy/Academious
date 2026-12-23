@@ -7,8 +7,10 @@ same adapter is the most common way to get mediocre numbers out of a model that
 is not mediocre.
 
 Vectors are stored L2-normalised, so cosine distance and inner product agree and
-`1 - (a <=> b)` is a true cosine similarity in [-1, 1]. That similarity is
-reported as-is. It is a diagnostic, not a percentage of relevance, and nothing
+`1 - (a <=> b)` is a true cosine similarity in [-1, 1]. `search` ranks by it
+against whatever vector it is given; `search_text` gives it the query with the
+average query taken off (`embeddings.reference`). That similarity is reported
+as-is. It is a diagnostic, not a percentage of relevance, and nothing
 downstream should present it as one.
 
 Search is exact: no ANN index is consulted, because Phase 2's job is to
@@ -29,6 +31,7 @@ from sqlalchemy.orm import Session
 from academious.db.models.embedding import PaperEmbedding
 from academious.db.models.paper import Paper
 from academious.embeddings.backend import EmbeddingBackend
+from academious.embeddings.reference import reference_for
 from academious.retrieval import common
 from academious.retrieval import filters as filter_module
 from academious.retrieval.types import RetrievalResult, ScoreKind
@@ -96,8 +99,15 @@ def search_text(
     limit: int = 20,
     search_filters: filter_module.SearchFilters | None = None,
 ) -> RetrievalResult:
-    """Encode `query` and search. Convenience wrapper over encode_query + search."""
+    """Encode `query`, take off what every query shares, and search.
+
+    The second step is what stops general papers from surfacing for everything.
+    It moves the query and not the corpus, so the scan below is unchanged.
+    """
     vector = encode_query(backend, query)
+    reference = reference_for(model_key)
+    if reference is not None:
+        vector = reference.topic(vector)
     return search(
         session,
         vector,

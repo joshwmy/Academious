@@ -64,6 +64,7 @@ from sqlalchemy.orm import Session
 from academious.db.models.embedding import PaperEmbedding
 from academious.db.models.paper import Paper
 from academious.db.models.support import Venue
+from academious.embeddings.reference import Reference
 from academious.personalise.candidates import Candidate, CandidateOrigin, CandidateReason
 from academious.personalise.features import PaperFacts
 from academious.personalise.profile import EncodedProfile, InterestKind
@@ -111,6 +112,12 @@ class InterestScan:
     #: mix means by "new since the last one". `paper_embedding.created_at`
     #: survives a re-embedding, so an edited abstract does not count as news.
     arrived_after: datetime | None = None
+    #: Take the average paper off each row before comparing, for a profile whose
+    #: interests have had theirs taken off (`embeddings.reference`). Several
+    #: interests share one list here, so their scores have to be on one scale:
+    #: without this, the topic that scores high for everything fills the list
+    #: and the other one gets nothing.
+    reference: Reference | None = None
     _profile: EncodedProfile | None = None
     _top: list[Any] = field(default_factory=list)
     _band: list[tuple[uuid.UUID, float]] = field(default_factory=list)
@@ -137,12 +144,23 @@ class InterestScan:
         self._profile = profile
         self._fetched = fetch
 
+    def _similarity(self, wanted: np.ndarray) -> Any:
+        raw = 1.0 - PaperEmbedding.embedding.cosine_distance(wanted)
+        if self.reference is None:
+            return raw
+        # wanted . (paper - average) / |paper - average|, written with cosines
+        # against the stored vectors, which have length one. The one extra
+        # distance per row is the same expression for every interest.
+        average = self.reference.papers
+        length = float(np.linalg.norm(average))
+        shared = 1.0 - PaperEmbedding.embedding.cosine_distance(average / length)
+        rest = func.sqrt(func.greatest(1.0 - 2.0 * length * shared + length**2, 1e-6))
+        return (raw - float(np.dot(wanted, average))) / rest
+
     def statement(self, profile: EncodedProfile, *, limit: int) -> Any:
         """Both lists in one statement. Exposed so a benchmark can EXPLAIN it."""
         similarities = [
-            (
-                1.0 - PaperEmbedding.embedding.cosine_distance(np.asarray(vector, dtype=np.float32))
-            ).label(f"s{index}")
+            self._similarity(np.asarray(vector, dtype=np.float32)).label(f"s{index}")
             for index, vector in enumerate(profile.positive_vectors)
         ]
         scored_select = _window(

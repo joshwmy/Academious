@@ -459,7 +459,7 @@ but another topic, and 1,000 papers drawn at random.
 **Raw cosine cannot do it.** Every topic has its own scale. At 0.80, the value
 first planned, *urban heat* kept 97% of its papers and *children learning to read*
 kept none, so that reader would never have had a mix. Taking off the average
-vector first (`mixes/closeness.py`) puts them on one scale. Compared
+vector first (`embeddings/reference.py`) puts them on one scale. Compared
 on one sample of papers, at the line where 5 in 1,000 unrelated papers get through:
 
 | | On topic kept | Worst topic | Nearby kept |
@@ -498,6 +498,43 @@ six at most, and *Good ones you missed* shows what was left out for want of room
 **After it is live**, look at how many readers get a mix each week
 (`readers` and `issued` in `mixes.log`) and how often *Less like this* is pressed.
 Raise the line if the second is common, lower it if the first is rare.
+
+---
+
+## Taking off what every vector shares
+
+The same correction helps search, where it costs nothing: the average topic vector
+comes off the query, the stored vectors stay as they are, and nothing is embedded
+again. Measured on the twelve topics above against 1,200 papers (on topic, nearby,
+graded and unrelated), and on the regraded pairs of section 8:
+
+| | Topics, MAP | Topics, P@10 | Graded pairs, NDCG@10 |
+|---|---|---|---|
+| Plain cosine | 0.742 | 0.83 | 0.658 |
+| Average off the query (search) | 0.835 | 0.89 | 0.669 |
+| Average off both sides (mixes) | 0.837 | 0.89 | 0.667 |
+
+The gain on graded pairs is too small to count, and the graded pool was drawn
+before the change, so it cannot reward papers that only the new ranking finds.
+
+**A mix needs both sides.** Papers for all of a reader's interests are fetched in
+one list, so scores have to be comparable between interests. Over all 66 pairs of
+the twelve topics, fetching 40 papers:
+
+| | Share of the weaker topic's papers found | Pairs where one topic got nothing |
+|---|---|---|
+| Plain cosine | 40% | 3 |
+| Average off the interests only | 35% | 12 |
+| Average off both sides | 60% | 0 |
+
+PostgreSQL does this in the scan (`InterestScan`), at 70 ms against 44 ms for four
+interests over 40,000 papers. Lexical and hybrid search are unchanged, except that
+hybrid now fuses the better semantic list.
+
+**Tried and dropped: training a correction.** A linear map from topic names to
+papers, fitted on 1,577 pairs from OpenAlex with the twelve topics held out, scored
+below the plain subtraction at every setting (0.80 at best, 0.48 at worst). It
+learned the pairs and not the direction.
 
 ---
 

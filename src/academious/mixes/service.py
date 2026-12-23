@@ -290,7 +290,7 @@ def _select(
     if user_id is not None:
         exclude |= _already_dealt_with(session, user_id)
     return select_papers(
-        built.encoded,
+        policy.reader(built.encoded),
         corpus_sources(
             session,
             encoder.model_key,
@@ -298,6 +298,7 @@ def _select(
             now=now,
             user_id=user_id,
             arrived_after=arrived_after,
+            reference=policy.reference,
         ),
         corpus_facts(session, encoder.model_key, now=now, user_id=user_id),
         today=now.date(),
@@ -337,12 +338,13 @@ def _carried(
         for interest in built.profile.interests
         if interest.value is not None
     }
+    reader = policy.reader(built.encoded)
     items: list[MixItem] = []
     for paper_id in wanted:
         known = facts.get(paper_id)
         if known is None:
             continue
-        match = match_interest(known.vector, built.encoded, policy)
+        match = match_interest(policy.paper(known).vector, reader, policy)
         if match.interest is not None and match.margin >= 0.0:
             items.append(
                 MixItem(

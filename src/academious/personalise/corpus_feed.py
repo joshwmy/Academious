@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from academious.db.models import RankerWeight
+from academious.embeddings.reference import Reference
 from academious.personalise.account_sources import (
     AccountFacts,
     CollaborativeSource,
@@ -34,6 +35,10 @@ from academious.personalise.profile import EncodedProfile, Preferences
 from academious.personalise.ranking import DeterministicRanker, Weights, weights_for
 from academious.personalise.rerank import DiversityPolicy
 
+#: The adjacent band on the scale that is left once averages are taken off: a
+#: near miss for a mix, whose own line is drawn inside it.
+CENTRED_ADJACENCY = (0.20, 0.46)
+
 
 def corpus_sources(
     session: Session,
@@ -43,6 +48,7 @@ def corpus_sources(
     now: datetime,
     user_id: uuid.UUID | None = None,
     arrived_after: datetime | None = None,
+    reference: Reference | None = None,
 ) -> list[CandidateSource]:
     """Every source that applies to this reader, in budget order.
 
@@ -50,6 +56,9 @@ def corpus_sources(
     gained since then, which is what "new since your last mix" means. It is an
     arrival time and not a publication date: a paper published on Monday and
     harvested on Thursday is new to the reader on Thursday.
+
+    `reference` goes with a profile whose interests have had their average taken
+    off, and does the same to the papers they are compared with.
     """
     today = now.date()
     # One pass over the embeddings serves both the semantic and the adjacent
@@ -60,7 +69,10 @@ def corpus_sources(
         limit=budget,
         today=today,
         arrived_after=arrived_after,
+        reference=reference,
     )
+    if reference is not None:
+        scan.floor, scan.ceiling = CENTRED_ADJACENCY
     sources: list[CandidateSource] = [
         SemanticInterestSource(session=session, model_key=model_key, today=today, scan=scan),
         ExactFieldSource(session=session, today=today, arrived_after=arrived_after),

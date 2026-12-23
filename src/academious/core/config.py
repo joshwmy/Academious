@@ -147,7 +147,7 @@ class Settings(BaseSettings):
 
     # --- Mixes --------------------------------------------------------------
     # What "worth your time" means: how close a paper is to the interest that
-    # matched, where 0 is an unrelated paper (academious.mixes.closeness). Two
+    # matched, where 0 is an unrelated paper (academious.embeddings.reference). Two
     # numbers because a paper sits closer to another paper than to a phrase
     # about the same subject. Each lets through about 3 in 1,000 unrelated
     # papers. See "The mix cut-off" in docs/evaluation.md before moving them.

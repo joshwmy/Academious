@@ -4,7 +4,7 @@
 
 Fetches from OpenAlex, encodes with SPECTER2, and prints what each possible line
 would keep. Needs the `embed` extra and takes about seven minutes on four cores.
-`--write` replaces `src/academious/mixes/reference.npz`; do that only together
+`--write` replaces `src/academious/embeddings/reference.npz`; do that only together
 with the numbers in config.py and docs/evaluation.md, because a line means
 nothing without the averages it was measured with.
 
@@ -29,12 +29,12 @@ from typing import Any
 import httpx
 import numpy as np
 
+from academious.embeddings.reference import unit
 from academious.embeddings.specter2 import Specter2Backend
 from academious.embeddings.text import build_embedding_input
 from academious.eval.queries import ALL_QUERIES
-from academious.mixes.closeness import unit
 
-REFERENCE = Path(__file__).parents[1] / "src/academious/mixes/reference.npz"
+REFERENCE = Path(__file__).parents[1] / "src/academious/embeddings/reference.npz"
 API = "https://api.openalex.org"
 RECENT = "type:article|preprint,has_abstract:true,language:en,from_publication_date:{},"
 FIELDS = "id,title,abstract_inverted_index,primary_topic"

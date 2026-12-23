@@ -12,8 +12,8 @@ pipeline: the same features, the same weights, the same diversification.
 
 **The line is per kind of interest.** A typed topic goes through the model's
 query adapter and a chosen paper through its document adapter, and the two land
-at different distances from a relevant paper, even on the scale that `closeness`
-puts them on. `margin` is how far past its own
+at different distances from a relevant paper, even once their averages
+are off. `margin` is how far past its own
 line a similarity is, which is the only form in which the two can be compared.
 
 **Something the reader pushed away can veto a paper, never merely dent it.** If
@@ -27,21 +27,27 @@ dictionary is enough to test it.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
 from datetime import date
 
 import numpy as np
 
 from academious.core.config import Settings
-from academious.mixes.closeness import Reference, closeness, reference_for
+from academious.embeddings.reference import Reference, reference_for
 from academious.personalise.candidates import (
     CandidateBudget,
     CandidateOrigin,
     CandidateSource,
     gather,
 )
-from academious.personalise.features import FeatureVector, PaperFacts, extract
+from academious.personalise.features import (
+    COSINE_CEILING,
+    COSINE_FLOOR,
+    FeatureVector,
+    PaperFacts,
+    extract,
+)
 from academious.personalise.feed import FactsProvider, apply_hard_filters
 from academious.personalise.profile import EncodedProfile, Interest, InterestKind
 from academious.personalise.ranking import DeterministicRanker, ScoredCandidate, Weights
@@ -49,6 +55,10 @@ from academious.personalise.rerank import DiversityPolicy, diversify, vector_red
 
 #: Candidates considered per mix, the same as a preview.
 MIX_BUDGET = 400
+
+#: Where similarities sit once the averages are off: from what a barely related
+#: paper scores to what an excellent match does (docs/evaluation.md).
+CENTRED_BAND = (0.20, 0.60)
 
 #: At or below this exploration share the reader chose to stay close to their
 #: interests, and the outside paper is not offered. It is the FOCUSED level.
@@ -66,7 +76,7 @@ class MixPolicy:
     max_papers: int = 6
     max_wait_days: int = 14
     min_gap_hours: int = 20
-    #: What to take off a vector before comparing it. See `closeness`.
+    #: What to take off a vector before comparing it.
     reference: Reference | None = None
 
     @classmethod
@@ -81,6 +91,35 @@ class MixPolicy:
             min_gap_hours=settings.mix_min_gap_hours,
             reference=reference_for(model_key),
         )
+
+    def reader(self, profile: EncodedProfile) -> EncodedProfile:
+        """The reader's interests, ready to be compared with `paper()`."""
+        if self.reference is None:
+            return profile
+        moved = tuple(
+            interest
+            if interest.vector is None
+            else replace(interest, vector=self._side(interest)(interest.vector))
+            for interest in profile.profile.interests
+        )
+        return replace(profile, profile=replace(profile.profile, interests=moved))
+
+    def _side(self, interest: Interest) -> Callable[[np.ndarray], np.ndarray]:
+        assert self.reference is not None
+        # An example paper went through the same adapter as the papers it is
+        # compared with; words went through the other one.
+        if interest.kind is InterestKind.PAPER:
+            return self.reference.paper
+        return self.reference.topic
+
+    def paper(self, facts: PaperFacts) -> PaperFacts:
+        if self.reference is None or facts.vector is None:
+            return facts
+        return replace(facts, vector=self.reference.paper(facts.vector))
+
+    @property
+    def band(self) -> tuple[float, float]:
+        return (COSINE_FLOOR, COSINE_CEILING) if self.reference is None else CENTRED_BAND
 
     def line(self, interest: Interest) -> float:
         if interest.kind is InterestKind.PAPER:
@@ -135,7 +174,11 @@ def select_papers(
     weights: Weights | None = None,
     exclude: Set[uuid.UUID] = frozenset(),
 ) -> Selection:
-    """Run the pipeline with the line drawn under it."""
+    """Run the pipeline with the line drawn under it.
+
+    `profile` comes from `policy.reader()`, and `sources` search with those same
+    vectors, so what is fetched and what is judged agree about what is close.
+    """
     pool = gather(
         sources,
         profile,
@@ -152,7 +195,8 @@ def select_papers(
         known = facts.get(paper_id)
         if known is None or not _presentable(known):
             continue
-        features = extract(candidate, known, profile, today=today)
+        compared = policy.paper(known)
+        features = extract(candidate, compared, profile, today=today, band=policy.band)
         if len(profile.positive) == 0:
             # A reader who only picked fields. There is nothing to measure a
             # distance to, and asking for one would leave them with no mix at
@@ -163,8 +207,8 @@ def select_papers(
             kinds[paper_id] = str(InterestKind.FIELD)
             strong.append(replace(features, matched_interest_label=reason.detail))
             continue
-        match = match_interest(known.vector, profile, policy)
-        if match.interest is None or _vetoed(known.vector, profile, policy, match.margin):
+        match = match_interest(compared.vector, profile, policy)
+        if match.interest is None or _vetoed(compared.vector, profile, policy, match.margin):
             continue
         if match.margin >= 0.0:
             kinds[paper_id] = str(match.interest.kind)
@@ -217,9 +261,9 @@ def match_interest(vector: np.ndarray | None, profile: EncodedProfile, policy: M
     """
     if vector is None or len(profile.positive) == 0:
         return _Match(float("-inf"), None)
-    similarities = closeness(vector, profile.positive, policy.reference)
+    similarities = profile.positive_vectors @ np.asarray(vector, dtype=np.float32)
     margins = [
-        similarity - policy.line(interest)
+        float(similarity) - policy.line(interest)
         for similarity, interest in zip(similarities, profile.positive, strict=True)
     ]
     best = max(margins)
@@ -228,7 +272,7 @@ def match_interest(vector: np.ndarray | None, profile: EncodedProfile, policy: M
     cleared = [index for index, margin in enumerate(margins) if margin >= 0.0]
     winner = max(
         cleared,
-        key=lambda i: similarities[i] * profile.positive[i].effective_weight,
+        key=lambda i: float(similarities[i]) * profile.positive[i].effective_weight,
     )
     return _Match(best, profile.positive[winner])
 
@@ -238,9 +282,9 @@ def _vetoed(
 ) -> bool:
     if vector is None or len(profile.negative) == 0:
         return False
-    similarities = closeness(vector, profile.negative, policy.reference)
+    similarities = profile.negative_vectors @ np.asarray(vector, dtype=np.float32)
     worst = max(
-        similarity - policy.line(interest)
+        float(similarity) - policy.line(interest)
         for similarity, interest in zip(similarities, profile.negative, strict=True)
     )
     return worst >= 0.0 and worst >= margin
