@@ -501,7 +501,10 @@ a URL with its query string, so this was the only escape path.
 the aggregate over six judged queries. That is an implementation default backed
 by evidence, **not** a resolution of the question.
 
-What the evidence says, from 208 judgments over six queries:
+> **Regraded on 2026-12-23.** The scores below come from grades that have since been
+> replaced. See section 8 of [evaluation.md](evaluation.md).
+
+What the evidence said, from the first 208 judgments over six queries:
 
 * semantic is the strongest single method on aggregate P@5, MRR and NDCG@10;
 * the lead is domain-shaped — +0.230 NDCG@10 across the biomedical queries,

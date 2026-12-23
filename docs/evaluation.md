@@ -242,6 +242,52 @@ judged.
 
 ## 8. Measured results
 
+### Regraded on 2026-12-23
+
+**The tables further down were measured with grades that have since been
+replaced.** They stay as a record of what was decided at the time. Do not quote
+them.
+
+The first grades were given from titles, a few seconds each, and many did not hold
+up: a paper on load sensors for exoskeletons had the top grade for *cancer
+genomics machine learning*. At Joshua's request Claude graded all 208 pairs again
+from the title and abstract (15 had no abstract to be found). Each row keeps the
+first grade in its `note`, as `joshua: 3`.
+
+The two sets hardly agree: 85 of 208 the same, 69 apart by two or more, weighted
+kappa 0.08. The new ones are stricter, with 41 relevant papers where there were 75.
+A topic with several parts needs all of them for a 3 and most of them for a 2.
+
+| query | g0 | g1 | g2 | g3 | relevant (>= 2) |
+|---|---|---|---|---|---|
+| `bio-01` | 23 | 15 | 2 | 3 | 5 |
+| `bio-02` | 24 | 9 | 4 | 0 | 4 |
+| `bio-05` | 37 | 5 | 1 | 0 | 1 |
+| `cs-02` | 10 | 7 | 4 | 8 | 12 |
+| `cs-05` | 14 | 5 | 7 | 2 | 9 |
+| `cs-06` | 9 | 9 | 5 | 5 | 10 |
+
+The file says which methods found each paper but not where they ranked it, so only
+the size of each method's share can be recomputed without the corpus:
+
+| | relevant papers among those it found | biomedical | computing |
+|---|---|---|---|
+| lexical | 28 of 105 | 4 | 24 |
+| semantic | 32 of 119 | 9 | 23 |
+| hybrid | **35 of 120** | 8 | **27** |
+
+The broad picture holds. Semantic finds more than lexical, all of it in the
+biomedical half, and hybrid finds the most. How well each *orders* them is open
+until `python -m academious.workers evaluate --depth 20` is run beside the corpus.
+Until then `semantic` stays the default because nothing here argues against it,
+not because it has been shown to be best.
+
+The new grades are one reader's opinion too, and that reader is a language model,
+which had seen some of the old grades before starting. `bio-05` has a single
+relevant paper and can no longer separate anything.
+
+### The first grading, 2026-08-30 (superseded)
+
 **208 judgments, covering 6 of 12 queries**, three per domain. Every one of the
 six is judged deeply enough to score: the coverage audit reports **zero**
 unjudged papers inside any method's top 10, so the harness aggregate and the
@@ -386,8 +432,9 @@ The unspent holdout queries, and the rule that governs them, are recorded as
 Stated plainly, because a benchmark that overstates its reach is worse than none:
 
 * **Twelve queries is small.** Differences of a few points are noise.
-* **One judge is one opinion.** No inter-annotator agreement is measured, so
-  systematic bias in the labelling is invisible.
+* **One judge is one opinion.** Two gradings exist now and they disagree badly
+  (section 8), which says how much a single one is worth. A person who knows the
+  fields should check the new one before anything is tuned on it.
 * **Pooled recall is not corpus recall**, as above.
 * **The corpus is a sample.** Retrieval behaviour at 2,000 papers is not
   behaviour at 2,000,000; a method that looks good on a small corpus may simply
@@ -440,12 +487,11 @@ six at most, and *Good ones you missed* shows what was left out for want of room
 * On topic is not the same as worth reading. The line keeps out what does not
   belong. It cannot tell a good paper on a topic from a dull one.
 * OpenAlex's labels are themselves made by a model, from titles and citations.
-* The graded pairs in `data/eval/judgments.jsonl` could not settle it. They were
-  all near matches to begin with, and closeness separates relevant from not only
-  slightly there, by either measure (AUC 0.63 raw, 0.60 with the average removed,
-  208 grades). Some of the grades also look mistaken: a paper on load sensors for
-  exoskeletons has the top grade for *cancer genomics machine learning*. They are
-  worth redoing.
+* The graded pairs in `data/eval/judgments.jsonl` agree with the change, for what
+  they are worth. Against the regraded pairs (section 8), closeness puts a relevant
+  paper above an irrelevant one 83% of the time with the average removed and 75% of
+  the time without. With the first grades it was 60% and 63%, close to a coin toss.
+  The regrading was done after the line was chosen, by the same model that chose it.
 * The averages are SPECTER2's. A new model needs a new run with `--write`, and new
   lines.
 
