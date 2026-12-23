@@ -398,6 +398,63 @@ Stated plainly, because a benchmark that overstates its reach is worse than none
 
 ---
 
+## The mix cut-off
+
+A mix promises that each paper in it is worth a reader's time, so it needs a line
+that a paper is either over or under ([ADR 0013](adr/0013-mixes-not-a-daily-feed.md)).
+`scripts/calibrate_mix.py` measures where to put it. Last run 2026-12-23, on 2,639
+papers from OpenAlex published since 2026-09-20 and the production model.
+
+**The test.** Twelve everyday topics, from *microplastics* to *children learning
+to read*. For each: papers OpenAlex files under it, papers from the same subfield
+but another topic, and 1,000 papers drawn at random.
+
+**Raw cosine cannot do it.** Every topic has its own scale. At 0.80, the value
+first planned, *urban heat* kept 97% of its papers and *children learning to read*
+kept none, so that reader would never have had a mix. Taking off the average
+vector first (`mixes/closeness.py`) puts them on one scale. Compared
+on one sample of papers, at the line where 5 in 1,000 unrelated papers get through:
+
+| | On topic kept | Worst topic | Nearby kept |
+|---|---|---|---|
+| Raw cosine | 41% | 0% | 3% |
+| Average removed | 80% | 43% | 4% |
+
+**The chosen lines** let through about 3 unrelated papers in 1,000, for both kinds
+of interest:
+
+| | Line | On topic kept | Worst topic | Nearby kept | Unrelated per 1,000 |
+|---|---|---|---|---|---|
+| A topic in words | 0.32 | 65% | 21% | 3% | 3.3 |
+| An example paper | 0.46 | 54% | 24% | 7% | 3.6 |
+
+The one paper from outside a reader's interests may sit 0.06 lower, where about
+10 in 1,000 get through. These figures come from the script's own sample, a little
+different from the one above.
+
+Leaving out a third or more of on-topic papers is the right side to err on. A mix holds
+six at most, and *Good ones you missed* shows what was left out for want of room.
+
+**What this does not show.**
+
+* On topic is not the same as worth reading. The line keeps out what does not
+  belong. It cannot tell a good paper on a topic from a dull one.
+* OpenAlex's labels are themselves made by a model, from titles and citations.
+* The graded pairs in `data/eval/judgments.jsonl` could not settle it. They were
+  all near matches to begin with, and closeness separates relevant from not only
+  slightly there, by either measure (AUC 0.63 raw, 0.60 with the average removed,
+  208 grades). Some of the grades also look mistaken: a paper on load sensors for
+  exoskeletons has the top grade for *cancer genomics machine learning*. They are
+  worth redoing.
+* The averages are SPECTER2's. A new model needs a new run with `--write`, and new
+  lines.
+
+**After it is live**, look at how many readers get a mix each week
+(`readers` and `issued` in `mixes.log`) and how often *Less like this* is pressed.
+Raise the line if the second is common, lower it if the first is rare.
+
+---
+
 ## Recommendation: a different benchmark, and the same rule
 
 Everything above measures **retrieval**: one query, one ranked list, judged by a

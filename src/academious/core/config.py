@@ -146,15 +146,15 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
 
     # --- Mixes --------------------------------------------------------------
-    # What "worth your time" means, as raw cosine to the interest that matched.
-    # Two numbers because the model scores two kinds of pair on two scales: a
-    # paper sits closer to another paper than it does to a phrase about the
-    # same subject. See "The mix cut-off" in docs/evaluation.md for where these
-    # come from and how to move them.
-    mix_min_similarity_topic: float = Field(default=0.80, ge=0.0, le=1.0)
-    mix_min_similarity_paper: float = Field(default=0.90, ge=0.0, le=1.0)
+    # What "worth your time" means: how close a paper is to the interest that
+    # matched, where 0 is an unrelated paper (academious.mixes.closeness). Two
+    # numbers because a paper sits closer to another paper than to a phrase
+    # about the same subject. Each lets through about 3 in 1,000 unrelated
+    # papers. See "The mix cut-off" in docs/evaluation.md before moving them.
+    mix_min_similarity_topic: float = Field(default=0.32, ge=0.0, le=1.0)
+    mix_min_similarity_paper: float = Field(default=0.46, ge=0.0, le=1.0)
     # How far below the line the one "outside your interests" paper may sit.
-    mix_outside_band: float = Field(default=0.04, ge=0.0, le=1.0)
+    mix_outside_band: float = Field(default=0.06, ge=0.0, le=1.0)
     mix_min_papers: int = Field(default=3, ge=1, le=10)
     mix_max_papers: int = Field(default=6, ge=1, le=20)
     # After this long without a mix, send whatever has been found.

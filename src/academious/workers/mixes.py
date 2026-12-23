@@ -65,7 +65,7 @@ def run(
         readers = _readers()
         if readers:
             service = encoder or get_retrieval_service()
-            policy = MixPolicy.from_settings(get_settings())
+            policy = MixPolicy.from_settings(get_settings(), service.model_key)
             for user_id in readers:
                 _refresh_one(user_id, service, policy, moment, report)
         if send_email:

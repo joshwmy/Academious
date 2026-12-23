@@ -12,7 +12,8 @@ pipeline: the same features, the same weights, the same diversification.
 
 **The line is per kind of interest.** A typed topic goes through the model's
 query adapter and a chosen paper through its document adapter, and the two land
-at different distances from a relevant paper. `margin` is how far past its own
+at different distances from a relevant paper, even on the scale that `closeness`
+puts them on. `margin` is how far past its own
 line a similarity is, which is the only form in which the two can be compared.
 
 **Something the reader pushed away can veto a paper, never merely dent it.** If
@@ -33,6 +34,7 @@ from datetime import date
 import numpy as np
 
 from academious.core.config import Settings
+from academious.mixes.closeness import Reference, closeness, reference_for
 from academious.personalise.candidates import (
     CandidateBudget,
     CandidateOrigin,
@@ -59,14 +61,16 @@ class MixPolicy:
 
     min_similarity_topic: float
     min_similarity_paper: float
-    outside_band: float = 0.04
+    outside_band: float = 0.06
     min_papers: int = 3
     max_papers: int = 6
     max_wait_days: int = 14
     min_gap_hours: int = 20
+    #: What to take off a vector before comparing it. See `closeness`.
+    reference: Reference | None = None
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> MixPolicy:
+    def from_settings(cls, settings: Settings, model_key: str) -> MixPolicy:
         return cls(
             min_similarity_topic=settings.mix_min_similarity_topic,
             min_similarity_paper=settings.mix_min_similarity_paper,
@@ -75,6 +79,7 @@ class MixPolicy:
             max_papers=settings.mix_max_papers,
             max_wait_days=settings.mix_max_wait_days,
             min_gap_hours=settings.mix_min_gap_hours,
+            reference=reference_for(model_key),
         )
 
     def line(self, interest: Interest) -> float:
@@ -212,9 +217,9 @@ def match_interest(vector: np.ndarray | None, profile: EncodedProfile, policy: M
     """
     if vector is None or len(profile.positive) == 0:
         return _Match(float("-inf"), None)
-    similarities = profile.positive_vectors @ np.asarray(vector, dtype=np.float32)
+    similarities = closeness(vector, profile.positive, policy.reference)
     margins = [
-        float(similarity) - policy.line(interest)
+        similarity - policy.line(interest)
         for similarity, interest in zip(similarities, profile.positive, strict=True)
     ]
     best = max(margins)
@@ -223,7 +228,7 @@ def match_interest(vector: np.ndarray | None, profile: EncodedProfile, policy: M
     cleared = [index for index, margin in enumerate(margins) if margin >= 0.0]
     winner = max(
         cleared,
-        key=lambda i: float(similarities[i]) * profile.positive[i].effective_weight,
+        key=lambda i: similarities[i] * profile.positive[i].effective_weight,
     )
     return _Match(best, profile.positive[winner])
 
@@ -233,9 +238,9 @@ def _vetoed(
 ) -> bool:
     if vector is None or len(profile.negative) == 0:
         return False
-    similarities = profile.negative_vectors @ np.asarray(vector, dtype=np.float32)
+    similarities = closeness(vector, profile.negative, policy.reference)
     worst = max(
-        float(similarity) - policy.line(interest)
+        similarity - policy.line(interest)
         for similarity, interest in zip(similarities, profile.negative, strict=True)
     )
     return worst >= 0.0 and worst >= margin

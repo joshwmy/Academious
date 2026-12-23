@@ -73,7 +73,7 @@ def first_mix(
 ) -> wire.FirstMixOut:
     started = time.perf_counter()
     now = utcnow()
-    policy = MixPolicy.from_settings(get_settings())
+    policy = MixPolicy.from_settings(get_settings(), service.model_key)
     try:
         built = mixes.build_profile(session, service, draft_from(body.draft), now=now)
     except BuildError as error:
@@ -115,7 +115,7 @@ def start_mixes(
                     service,
                     user,
                     stored_draft(stored.draft),
-                    policy=MixPolicy.from_settings(get_settings()),
+                    policy=MixPolicy.from_settings(get_settings(), service.model_key),
                     now=utcnow(),
                     notify=False,
                     keep=[paper.paper_id for paper in body.papers],

@@ -19,10 +19,11 @@ closeness, chosen once and stored.
   the line. After that only papers that arrived since the last mix count. Three
   make a new one. After two weeks, whatever has been found is sent. If nothing
   has, nothing is.
-- **The line is a similarity, not a rank.** A rank always has a top three. The
-  line is raw cosine to the interest that matched, one value for a topic in
-  words and one for an example paper, because the model scores those two kinds
-  of pair differently. The ranker still orders what clears it.
+- **The line is a closeness, not a rank.** A rank always has a top three. The
+  line is how close a paper is to the interest that matched, after removing the
+  part every vector shares, because raw cosine puts each topic on its own scale.
+  There is one value for a topic in words and one for an example paper. The
+  ranker still orders what clears it.
 - **One paper from outside** may sit slightly below the line, is labelled as
   such, and never counts towards the three.
 - **Quiet is a screen.** When the latest mix is read, the page says how many
